@@ -1,5 +1,5 @@
-import {useEffect,useState} from '/vendor/hooks.module.js';
-import {html,Button,confirmDialog} from '/js/ui/components.js';
+import {useEffect,useRef,useState} from '/vendor/hooks.module.js';
+import {html,Button} from '/js/ui/components.js';
 import {toast,toastError} from '/js/ui/toasts.js';
 import {net} from '/js/net.js';
 import {store,useStore,emptyMatch,isSpectating} from '/js/store.js';
@@ -37,20 +37,19 @@ async function submit(state,agree){
 export function RestartButton({onSent,large=false}){
   const state=useStore(available);
   const [busy,setBusy]=useState(false);
+  const sending=useRef(false);
   if(!state||state.proposal)return null;
-  const multi=state.need>1;
-  async function ask(){
-    if(busy)return;
-    if(state.problem){toast(state.problem,'warn');return}
+  async function restart(){
+    const current=available(store.get());
+    if(sending.current||!current||current.id!==state.id||current.proposal)return;
+    if(current.problem){toast(current.problem,'warn');return}
+    sending.current=true;
     setBusy(true);
     try{
-      const ok=await confirmDialog({title:multi?'发起重开投票？':'重新开始危机合约？',
-        text:'将清空本局进度，保留房间、队伍和合约配置，从开局重新选择。'+(multi?'所有真人队员须在 30 秒内同意。投票期间对局继续。':''),
-        okText:multi?'发起投票':'确认重开',cancelText:'取消'});
-      if(ok && available(store.get())?.id===state.id && await submit(state,true))onSent?.();
-    }finally{setBusy(false)}
+      if(await submit(current,true))onSent?.();
+    }finally{sending.current=false;setBusy(false)}
   }
-  return html`<${Button} variant="ice" size=${large?'lg':'md'} icon="refresh" disabled=${busy} onClick=${ask} data-testid="crisis-restart">重新开始<//>`;
+  return html`<${Button} variant="ice" size=${large?'lg':'md'} icon="refresh" disabled=${busy} onClick=${restart} data-testid="crisis-restart">${state.need>1?'发起重开投票':'重新开始'}<//>`;
 }
 export function RestartVote(){
   const state=useStore(available),me=useStore(s=>s.me?.playerId),seats=useStore(s=>s.room?.seats);

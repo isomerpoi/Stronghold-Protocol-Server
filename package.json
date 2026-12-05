@@ -29,6 +29,7 @@
     "assets": "node tools/vendor.mjs && node tools/fetch-assets.mjs",
     "postinstall": "node tools/vendor.mjs",
     "test": "node --test test/local.test.js",
+    "test:regulation": "node tools/test-regulation.mjs",
     "test:browser": "node test/browser.mjs"
   },
   "engines": {

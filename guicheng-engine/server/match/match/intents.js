@@ -179,14 +179,14 @@ export class MatchIntents {
     if (key && cached && cached.key === key) return cached.units;
     const units = [];
     // the flags of the battle it previews: a normal round gains IN_BATTLE layers from its start (a <战斗开始时> layer gain
-    // raises bond stats at t = 0 there too); the Final Assault / Hidden Core fight without (previewed as a normal field)
+    // raises bond stats at t = 0 there too); boss previews use the same flag as their actual field
     const bossRound = this.round === this.gd.bossRound || this.round === this.gd.hiddenRound;
     // the preview is a normal field of the player's own region too (第三期's composite map would otherwise be handed to
     // the sim, which refuses it — _regionOpts cuts the seat's region out of it)
     const b = this.newBattle(this._regionOpts({
       seed: deriveSeed(this.seed, `preview:${this.round}:${ps.seat}`), kind: 'normal', modeId: this.modeId, round: this.round,
       stageId: this.stageId, rect: { ...GEO.NORMAL_RECT }, timeLimit: 60, players, spawns: [], routes: this.wave ? this.wave.routes : [],
-      sharedBoss: null, flags: { layerGainsEnabled: !bossRound, ...this.gd.dp }, fieldId: `n:${ps.playerId}`, recordEvents: false,
+      sharedBoss: null, flags: { layerGainsEnabled: !bossRound || this.gd.bossLayerGainsEnabled, ...this.gd.dp }, fieldId: `n:${ps.playerId}`, recordEvents: false,
     }, ps.seat));
     try {
       if (typeof b.start === 'function') b.start();

@@ -102,6 +102,12 @@ export class GameData {
     // Mode-level globals inherit field by field; the vanilla mode never changes its config object.
     const overrides = Object.fromEntries(Object.keys(this.config).filter(k => k !== 'modes' && Object.hasOwn(this.mode, k)).map(k => [k, this.mode[k]]));
     if (Object.keys(overrides).length) this.config = mergeData(this.config, overrides);
+    // The shipped v3.1 data predates boss stacking. Override only the match rules,
+    // leaving the shared version payload intact for clients and older replays.
+    if (/^act3autochess@V3_1[FU]?$/.test(this.config.version?.id ?? '')) {
+      this.config = { ...this.config, finalAssault: { ...this.config.finalAssault, layerGainsEnabled: true } };
+    }
+    this.bossLayerGainsEnabled = this.config.finalAssault?.layerGainsEnabled === true;
     this.economy = this.config.economy && typeof this.config.economy === 'object' ? this.config.economy : {};
     const chess = this.raw.chess && typeof this.raw.chess === 'object' ? this.raw.chess : {};
     this._chess = chess;
