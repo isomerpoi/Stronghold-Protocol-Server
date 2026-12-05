@@ -1,0 +1,231 @@
+/* ==========================================================================================
+   screens/band-skill.css — 策略（分队/领队）的主动技能（第三期；js/ui/bandSkill.js, DESIGN 策略技能节）。
+   The shop bar's 策略 entry (official key_auto_chess_skill_entry), the detail panel it opens (the 本局信息 band card
+   .iband + the skill block, official btn_skill_detail / btn_active_skill), the hint bar of the four target gestures and
+   the funds float of a paid use. Every rule here is opt-in: without an ACTIVE skill (第二期 / 第一期) none of these
+   elements is rendered, so the shop bar keeps its own layout and no room is reserved (version compatibility).
+   ========================================================================================== */
+
+/* ---- the entry: its own full-width row under [冻结] [刷新] (.shopbar__tools is a 2-column grid) -------------------- */
+.bskill-entry {
+  --tb: var(--mint-500);
+  grid-column: 1 / -1; justify-self: end;
+  position: relative;
+  pointer-events: auto;
+}
+.bskill-entry .bandicon { --bi: .34rem; width: .34rem; height: .34rem; background: transparent; }
+.bskill-entry__label { letter-spacing: .12em; }
+.bskill-entry__uses {
+  font-size: calc(.15 * var(--t)); line-height: 1; padding: .02rem .06rem; color: var(--mint-400);
+  border: 1px solid var(--mint-800); background: rgba(23, 249, 183, .08);
+}
+/* the skill cannot be used right now (the reason is the button's title and the panel's line): dim, still openable */
+.bskill-entry.is-off { --tb: var(--line-3); color: var(--text-lo); }
+.bskill-entry.is-off .bskill-entry__uses { color: var(--text-lo); border-color: var(--line-2); background: rgba(0, 0, 0, .4); }
+.bskill-entry.is-on { background: var(--mint-500); color: #062019; border-color: var(--mint-400); }
+.bskill-entry.is-on .bskill-entry__uses { color: #062019; border-color: rgba(6, 32, 25, .45); background: rgba(255, 255, 255, .25); }
+
+/* ---- the detail panel: above the shop bar, right-aligned like it ------------------------------------------------ */
+.bskill-panel {
+  position: absolute; right: .26rem; bottom: 3.2rem; z-index: 11;
+  width: min(5.6rem, 92vw); max-height: min(6.2rem, 62vh);
+  display: flex; flex-direction: column; gap: .08rem; padding: .12rem;
+  background: rgba(9, 13, 12, .97); border: 2px solid var(--mint-800);
+  box-shadow: 0 .12rem .34rem rgba(0, 0, 0, .6);
+  pointer-events: auto; animation: bskill-in var(--t-fast) var(--ease-out);
+}
+@keyframes bskill-in { from { opacity: 0; transform: translateY(.12rem); } }
+.bskill-panel__top { display: flex; align-items: center; justify-content: space-between; gap: .08rem; }
+.bskill-panel__close {
+  width: .34rem; height: .34rem; display: grid; place-items: center; flex: none;
+  background: rgba(0, 0, 0, .5); border: 1px solid var(--line-2); color: var(--text-lo);
+}
+.bskill-panel__close:hover { color: var(--text-hi); border-color: var(--line-3); }
+.bskill-panel__close .icon { width: .2rem; height: .2rem; }
+/* the band card is 本局信息's own block (css/screens/game-panels.css .iband) — only its box behaviour changes here */
+.bskill-panel__band { flex: none; }
+.bskill-panel__skill {
+  flex: 1; min-height: 0; overflow: auto; padding: .08rem .1rem;
+  background: rgba(78, 216, 175, .05); border: 1px solid var(--mint-800);
+  display: flex; flex-direction: column; gap: .06rem; scrollbar-width: thin;
+}
+.bskill-panel__head { display: flex; align-items: center; flex-wrap: wrap; gap: .06rem .1rem; }
+.bskill-panel__name { font-size: calc(.2 * var(--t)); color: #f4f6f6; }
+.bskill-panel__lv { font-size: calc(.13 * var(--t)); color: var(--mint-400); border: 1px solid var(--mint-800); padding: 0 .05rem; }
+.bskill-panel__cost { display: inline-flex; align-items: center; gap: .03rem; font-size: calc(.15 * var(--t)); color: var(--gold); }
+.bskill-panel__coin { width: .2rem; height: .2rem; fill: var(--gold); }
+.bskill-panel__uses { font-size: calc(.14 * var(--t)); color: var(--text-md); }
+.bskill-panel__uses + .bskill-panel__cost { margin-left: auto; }
+.bskill-panel__desc { margin: 0; font-size: calc(.15 * var(--t)); line-height: 1.55; color: #eef2f2; }
+.bskill-panel__unlock, .bskill-panel__why, .bskill-panel__hint, .bskill-panel__note {
+  display: flex; align-items: flex-start; gap: .05rem; margin: 0; padding: .05rem .08rem;
+  font-size: calc(.14 * var(--t)); line-height: 1.5;
+}
+.bskill-panel__hint { color: var(--mint-400); background: rgba(78, 216, 175, .06); border-left: 2px solid var(--mint-800); }
+.bskill-panel__unlock { color: var(--amber); background: rgba(246, 163, 41, .08); border-left: 2px solid var(--amber); }
+.bskill-panel__note { color: var(--text-md); background: rgba(255, 255, 255, .03); border-left: 2px solid var(--line-3); }
+.bskill-panel__why { color: #ff8f80; background: rgba(255, 84, 84, .08); border-left: 2px solid var(--red-premium); }
+.bskill-panel__unlock .icon, .bskill-panel__why .icon, .bskill-panel__hint .icon, .bskill-panel__note .icon { width: .18rem; height: .18rem; flex: none; margin-top: .02rem; }
+.bskill-panel__actions { display: flex; justify-content: flex-end; gap: .08rem; flex: none; }
+
+/* the levels a strategy's skill passes through (bands.json skillChain): the level in force is framed, the rest say what
+   unlocks them — closed by default, the panel already carries the level in force above */
+.bskill-panel__chain { flex: none; padding-top: .04rem; border-top: 1px solid var(--line); }
+.bskill-panel__chain > summary { cursor: pointer; padding: .04rem 0; font-size: calc(.14 * var(--t)); color: var(--mint-400); }
+.bskill-panel__chain > summary small { margin-left: .06rem; }
+.bskill-panel__levels {
+  list-style: none; margin: .04rem 0 0; padding: 0;
+  display: flex; flex-direction: column; gap: .05rem; max-height: 2.2rem; overflow: auto; scrollbar-width: thin;
+}
+.bskill-panel__levels > li {
+  display: grid; grid-template-columns: auto 1fr; gap: .02rem .08rem;
+  padding: .05rem .08rem; border-left: 2px solid var(--line-2); background: rgba(0, 0, 0, .28);
+}
+.bskill-panel__levels > li.is-on { border-left-color: var(--mint-500); background: rgba(78, 216, 175, .08); }
+.bskill-panel__levels b { font-size: calc(.14 * var(--t)); color: var(--mint-400); }
+.bskill-panel__chainunlock { font-size: calc(.13 * var(--t)); }
+.bskill-panel__chaindesc { grid-column: 1 / -1; font-size: calc(.14 * var(--t)); line-height: 1.5; color: var(--text-md); }
+
+/* ---- the hint bar of a target pick: bottom centre, above the shop bar ------------------------------------------- */
+.bskill-target {
+  position: absolute; left: 50%; bottom: 3.2rem; transform: translateX(-50%); z-index: 12;
+  display: flex; align-items: center; gap: .1rem; max-width: min(7.4rem, 94vw);
+  padding: .08rem .14rem; pointer-events: auto;
+  background: rgba(9, 13, 12, .96); border: 2px solid var(--mint-500);
+  box-shadow: 0 0 .24rem rgba(23, 249, 183, .25);
+  animation: bskill-in var(--t-fast) var(--ease-out);
+}
+.bskill-target__icon { width: .24rem; height: .24rem; color: var(--mint-400); flex: none; }
+.bskill-target__text { font-size: calc(.15 * var(--t)); color: var(--text-hi); }
+.bskill-target__text b { color: var(--mint-400); }
+.bskill-target__esc { font-size: calc(.13 * var(--t)); white-space: nowrap; }
+
+/* a shop slot the strategy may take (the server's targets.slots): no buy, a pick — the bar shows that instead */
+.scard.is-skill-target { box-shadow: 0 0 0 2px var(--mint-400), 0 0 .18rem rgba(23, 249, 183, .35); cursor: crosshair; }
+.scard.is-skill-target:hover { filter: brightness(1.12); }
+.scard.is-skill-target .scard__confirm { display: none; }
+
+/* the funds a use cost, floating up beside the bar (the field's own .ff-float, css/screens/game.css, keeps its size) */
+.bskill-spend { right: .6rem; bottom: 3.1rem; z-index: 13; }
+
+/* ---- the marks a strategy left on the board (宝藏探机's 模拟宝藏: m.private.bandSkill.tileMarks) -------------------
+   An INERT overlay ABOVE the tiles (z 2: the field canvas is 0, the vignette 1) and BELOW the HUD (z 3), with client px
+   from the field view's tileScreen — the same geometry the underframe and the facing wheel use
+   (css/screens/game-panels.css .uframe). `pointer-events: none` throughout: a marked tile keeps every tap and drop it had.
+
+   Drawn, not photographed: the official `enemy_9038_achest.png` is a square enemy PORTRAIT (opaque card, chest printed in
+   it) and reads as a floating photo on a board. The map object is a small chest — lid, body, strap, keyhole, contact
+   shadow — whose box is `size = tile edge × 0.68` and whose BOTTOM edge sits a tenth of a tile below the tile's centre,
+   so it stands ON the tile rather than floating in the middle of it (bandSkill.js tileMarkBoxes / BandSkillTileMarks). */
+.bskill-marks { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.bskill-mark {
+  /* positioned entirely by the component's per-frame loop (`transform: translate3d(…) translate(-50%, -100%)`): left/top
+     stay 0 so a frame of the loop never triggers layout, and `will-change` keeps the compositor on it */
+  position: absolute; left: 0; top: 0; will-change: transform;
+  pointer-events: none;
+}
+.bskill-mark > * { position: absolute; pointer-events: none; }
+/* the contact shadow: the lowest sliver of the box, on the tile's floor */
+.bskill-mark__shadow {
+  left: 6%; right: 6%; bottom: -2%; height: 24%;
+  border-radius: 50%; background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, .5), rgba(0, 0, 0, 0) 72%);
+}
+/* the chest: lid over body, a brass strap down the middle and a dark keyhole — scales with the box, no fixed px */
+.bskill-mark__chest { left: 12%; right: 12%; bottom: 14%; height: 66%; animation: bskill-mark-breathe 3s var(--ease-out) infinite; }
+.bskill-mark__chest > * { position: absolute; }
+.bskill-mark__lid {
+  left: 0; right: 0; top: 0; height: 46%;
+  border-radius: 46% 46% 12% 12% / 78% 78% 14% 14%;
+  background: linear-gradient(180deg, #fff4c4 0%, #ffd873 26%, #edb43a 68%, #c07f10 100%);
+  box-shadow: inset 0 0 0 .045em #6d4407, inset 0 -.1em 0 rgba(96, 58, 4, .5);
+}
+.bskill-mark__body {
+  left: 0; right: 0; bottom: 0; height: 60%;
+  border-radius: 10% 10% 18% 18% / 12% 12% 26% 26%;
+  background: linear-gradient(180deg, #d9971f 0%, #b97310 55%, #7f4a04 100%);
+  box-shadow: inset 0 .12em 0 rgba(60, 34, 2, .45), inset 0 0 0 .045em #6d4407;
+}
+/* the brass strap over both halves */
+.bskill-mark__body::before {
+  content: ''; position: absolute; left: 40%; top: -72%; width: 20%; height: 172%;
+  background: linear-gradient(180deg, #fff1bb, #eab63c 60%, #a86a0c);
+  box-shadow: inset 0 0 0 .03em #6d4407;
+}
+/* the keyhole on the strap */
+.bskill-mark__lock {
+  left: 44%; top: 30%; width: 12%; height: 24%;
+  border-radius: 50% 50% 34% 34%;
+  background: #33200a; box-shadow: 0 0 0 .03em rgba(255, 232, 168, .7);
+}
+/* an optional caller-supplied bitmap (the official enemy icon), framed so it does not read as a loose photo */
+.bskill-mark__icon {
+  left: 4%; right: 4%; bottom: 12%; width: 92%; height: 74%; object-fit: contain;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .6));
+}
+/* breathing: ±2 px over 3 s, nothing under prefers-reduced-motion */
+@keyframes bskill-mark-breathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .bskill-mark__chest, .bskill-mark__icon { animation: none; } }
+
+/* a short screen (a phone in landscape): the panel keeps the bar's width but its text scrolls, and the hint bar wraps */
+@media (max-height: 520px) {
+  .bskill-panel { bottom: 2.9rem; max-height: 70vh; }
+  .bskill-target { bottom: 2.9rem; flex-wrap: wrap; justify-content: center; }
+  .bskill-target__esc { display: none; }
+}
+
+/* Apply the current stroke even when the browser reuses the base component stylesheet. */
+.gm__bonds .bslot :is(.bond__name, .bond__count, .bslot__count) {
+  -webkit-text-stroke:1px #000;
+  text-shadow:none;
+  paint-order:stroke fill;
+}
+/* Use the former effects slot's vertical anchor, including the ready-message offset. */
+.gm__hud {
+  --skill-diameter:clamp(44px,8.2vh,78px);
+  --skill-edge:max(.3rem,calc(env(safe-area-inset-right,0px) + 4px));
+}
+.gm__hud .gm__effects.skill-rail { right:var(--skill-edge); z-index:3; pointer-events:none; }
+.gm__hud .skill-rail ~ :is(.rdr,.room-damage-tab) {
+  right:max(.9rem,48px,calc(var(--skill-edge) + var(--skill-diameter) + 10px));
+}
+.gm__hud .skill-rail ~ .rdr { max-width:32vw; max-height:40vh; overflow-y:auto; pointer-events:auto; }
+.gm__hud .skill-rail > .bskill-entry {
+  position:relative; display:block; box-sizing:border-box; width:var(--skill-diameter); height:var(--skill-diameter);
+  min-width:0; min-height:0; flex:none; padding:3px; overflow:visible; touch-action:none;
+  user-select:none; -webkit-user-select:none; border:2px solid #a8e8dc; border-radius:50%;
+  background:radial-gradient(ellipse at 40% 36%,#407578,#14282d 76%);
+  color:#eefaf6; box-shadow:inset 0 0 0 2px #14252d,0 2px 6px #0009; pointer-events:auto;
+}
+.skill-rail .bskill-entry.is-off { border-color:#889294; background:#303c40; }
+.skill-rail .bskill-entry.is-off .bandicon { filter:grayscale(.8); opacity:.65; }
+.skill-rail .bskill-entry:is(:focus-visible,.is-on) { outline:2px solid #fff; outline-offset:2px; }
+.skill-rail .bskill-entry .bandicon {
+  display:grid; place-items:center; width:100%; height:100%; overflow:hidden; border:0; border-radius:50%;
+}
+.skill-rail .bskill-entry .bandicon img { width:100%; height:100%; object-fit:cover; }
+.skill-rail .bskill-entry__uses,.skill-rail .bskill-entry__cost {
+  position:absolute; z-index:1; bottom:-2px; border-radius:8px; line-height:1; pointer-events:none;
+}
+.skill-rail .bskill-entry__uses { left:-2px; padding:2px 4px; background:#122528; font-size:clamp(10px,1.45vh,14px); }
+.skill-rail .bskill-entry__cost { right:-3px; }
+.bskill-aim {
+  position:fixed; inset:0; z-index:2147483000; pointer-events:none; overflow:hidden; color:#f1f4ef;
+}
+.bskill-aim.is-valid { color:#5ff9cc; }
+.bskill-aim__arrow {
+  position:absolute; left:0; top:-1.5px; height:3px; transform-origin:0 50%;
+  background:currentColor; filter:drop-shadow(0 1px 1px #142326);
+}
+.bskill-aim__arrow::after {
+  content:""; position:absolute; right:0; top:50%; width:12px; height:12px;
+  transform:translateY(-50%); background:currentColor; clip-path:polygon(100% 50%,0 0,26% 50%,0 100%);
+}
+.bskill-reticle {
+  position:absolute; top:0; left:0; width:26px; height:26px; box-sizing:border-box;
+  border:2px dashed currentColor; border-radius:50%; box-shadow:0 0 0 1px #162426;
+}
+.bskill-aim.is-valid .bskill-reticle { border-style:solid; background:#41e1b31a; }
+.bskill-reticle.is-unit { border-radius:22%; }
+@media (max-height:480px) {
+  .gm__hud .skill-rail ~ .rdr { max-width:29vw; max-height:36vh; }
+}

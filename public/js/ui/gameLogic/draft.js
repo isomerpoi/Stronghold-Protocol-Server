@@ -1,0 +1,136 @@
+// ui/gameLogic/draft.js — 机变 and band-draft normalisation. Re-exported from ../gameLogic.js.
+
+import { isObj } from '/js/ui/gameLogic/shared.js';
+import { PHASE } from '/client-shared/constants.js';
+import { t } from '/client-shared/i18n.js';
+import { data } from '/js/data.js';
+
+
+// ---- 机变 / band draft normalisation ----------------------------------------------------------------------
+
+/**
+ * Normalise m.public.draft ({order, turn, picks, skips?}) — tolerant of index/playerId turns and
+ * object/array picks.
+ * 随机模式: `picks2` (the second round of picks) and `round`/`rounds` (which pick round is running) are
+ * normalised alongside — `picks` stays round 1's map and `done` is true only when every round is filled.
+ * @param {any} draft
+ * @param {any[]} [players]
+ * @returns {{ order: string[], turnPid: string|null, picks: Map<string,string>, picks2: Map<string,string>,
+ *   skipsLeft: Map<string, number>, done: boolean, round: number, rounds: number }}
+ */
+/**
+ * The draft as it ended, for the draft screen screens/game.js keeps on 已选定策略 a moment after BAND_DRAFT (PR #643):
+ * the last BAND_DRAFT snapshot with every pick filled in from the players' `bandId` (the pick that ended the draft
+ * arrives with the next phase, when m.public.draft is gone) and no turn or countdown left.
+ * @param {any} last the last public state of BAND_DRAFT
+ * @param {any} pub the public state now
+ */
+
+
+export function normalizeDraft(draft, players = []) {
+  const ids = (Array.isArray(players) ? players : []).filter(isObj).map((p) => p.playerId);
+  const order = Array.isArray(draft?.order) && draft.order.length ? draft.order.filter((x) => typeof x === 'string') : ids;
+  let turnPid = null;
+  if (typeof draft?.turn === 'string') turnPid = draft.turn;
+  else if (Number.isInteger(draft?.turn) && draft.turn >= 0 && draft.turn < order.length) turnPid = order[draft.turn];
+  const readPicks = (src) => {
+    const map = new Map();
+    if (Array.isArray(src)) {
+      src.forEach((v, i) => {
+        if (typeof v === 'string' && order[i]) map.set(order[i], v);
+        else if (isObj(v) && typeof v.playerId === 'string' && typeof v.bandId === 'string') map.set(v.playerId, v.bandId);
+      });
+    } else if (isObj(src)) {
+      for (const [k, v] of Object.entries(src)) if (typeof v === 'string' && v) map.set(k, v);
+    }
+    return map;
+  };
+  const picks = readPicks(draft?.picks);
+  const picks2 = readPicks(draft?.picks2);
+  const rounds = Number.isInteger(draft?.rounds) && draft.rounds > 1 ? draft.rounds : 1;
+  const round = rounds > 1 && Number.isInteger(draft?.round) && draft.round > 0 ? Math.min(draft.round, rounds) : 1;
+  const skipsLeft = new Map();
+  const sk = draft?.skipsLeft ?? draft?.skips;
+  if (isObj(sk)) for (const [k, v] of Object.entries(sk)) if (Number.isFinite(v)) skipsLeft.set(k, v);
+  const done = order.length > 0 && order.every((pid) => picks.has(pid) && (rounds < 2 || picks2.has(pid)));
+  return { order, turnPid, picks, picks2, skipsLeft, done, round, rounds };
+}
+
+/**
+ * The draft as it ended, for the draft screen screens/game.js keeps on 已选定策略 a moment after BAND_DRAFT (PR #643):
+ * the last BAND_DRAFT snapshot with every pick filled in from the players' `bandId` (the pick that ended the draft
+ * arrives with the next phase, when m.public.draft is gone) and no turn or countdown left.
+ * @param {any} last the last public state of BAND_DRAFT
+ * @param {any} pub the public state now
+ */
+export function heldDraftPub(last, pub) {
+  const players = Array.isArray(pub?.players) ? pub.players : last.players;
+  const picks = { ...(last.draft?.picks || {}) };
+  for (const p of Array.isArray(players) ? players : []) if (p && p.bandId && !picks[p.playerId]) picks[p.playerId] = p.bandId;
+  return { ...last, players, deadline: 0, draft: { ...last.draft, picks, turn: null, turnDeadline: 0 } };
+}
+
+/**
+ * Normalise m.public.sp ({family, cards, turn, picks, order?}).
+ * Cards: string ids or objects; picks: {playerId: cardIdx} | [{playerId, idx}] | card.takenBy.
+ * @param {any} sp
+ * @param {any[]} [players]
+ */
+export function normalizeSp(sp, players = []) {
+  if (!isObj(sp)) return null;
+  const ids = (Array.isArray(players) ? players : []).filter(isObj).map((p) => p.playerId);
+  const order = Array.isArray(sp.order) && sp.order.length ? sp.order.filter((x) => typeof x === 'string') : ids;
+  const cards = (Array.isArray(sp.cards) ? sp.cards : []).slice(0, 6).map((c, idx) => {
+    const card = typeof c === 'string' ? { id: c } : isObj(c) ? { ...c } : {};
+    return { ...card, idx, takenBy: typeof card.takenBy === 'string' ? card.takenBy : null };
+  });
+  const takenBy = new Map(); // idx → playerId
+  const pickOf = new Map(); // playerId → idx
+  const src = sp.picks;
+  const add = (pid, idx) => {
+    if (typeof pid !== 'string' || !Number.isInteger(idx) || idx < 0 || idx >= cards.length) return;
+    takenBy.set(idx, pid);
+    pickOf.set(pid, idx);
+  };
+  if (Array.isArray(src)) src.forEach((v, i) => { if (isObj(v)) add(v.playerId, v.idx); else if (Number.isInteger(v) && order[i]) add(order[i], v); });
+  else if (isObj(src)) for (const [k, v] of Object.entries(src)) add(k, v);
+  if (isObj(sp.taken)) for (const [k, v] of Object.entries(sp.taken)) add(v, Number(k));
+  for (const c of cards) if (c.takenBy) add(c.takenBy, c.idx);
+  for (const c of cards) c.takenBy = takenBy.get(c.idx) ?? null;
+  let turnPid = null;
+  if (typeof sp.turn === 'string') turnPid = sp.turn;
+  else if (Number.isInteger(sp.turn) && sp.turn >= 0 && sp.turn < order.length) turnPid = order[sp.turn];
+  const evolution = sp.evolution === true;
+  // 十人房 (server spDraft.js `repeat`): a picked card stays open for the others, as in 阶段质变
+  if (evolution || sp.repeat === true) {
+    // 阶段质变：各自独立选择，卡不互抢——takenBy 不用于阻断（只有 sp.taken 的卡才算被占用）
+    for (const [idx, pid] of takenBy) if (sp.taken == null || !(idx in (sp.taken || {}))) takenBy.delete(idx);
+    for (const c of cards) c.takenBy = takenBy.get(c.idx) ?? null;
+  }
+  return {
+    family: typeof sp.family === 'string' ? sp.family : null,
+    name: typeof sp.name === 'string' && sp.name ? sp.name : null,
+    desc: typeof sp.desc === 'string' && sp.desc ? sp.desc : null,
+    untimed: !!sp.untimed,
+    evolution,
+    cards, order, turnPid, pickOf, takenBy, pickedCount: pickOf.size,
+  };
+}
+
+/** Adapt only the recipient's current PREP choice; never write it into the public draft. */
+export function normalizePersonalChoice(pub, priv, myId) {
+  const choice = priv?.personalChoice;
+  if (pub?.phase !== PHASE.PREP || !priv || priv.playerId !== myId || priv.alive === false
+    || !choice || choice.round !== pub.round) return null;
+  const instruction = choice.kind === 'bandInstruction';
+  const instructionName = choice.sourceItemId ? data.lookup('items', choice.sourceItemId)?.name : null;
+  return {
+    ...normalizeSp({ family: instruction ? 'tactic' : 'bounty', name: instruction ? instructionName || t('好多委托！') : t('教鞭 · 战术特训'),
+      desc: instruction ? t('选择一个指令替换当前指令') : t('请选择一项战术特训'),
+      cards: choice.cards, turn: myId, order: [myId], picks: {} }),
+    id: choice.id,
+  };
+}
+
+/** Only unfinished turns in the current strategy round may receive a skipped turn. */
+export function pendingDraftPlayers(draft){const picked=draft.round>1?draft.picks2:draft.picks;return draft.order.filter(pid=>!picked.has(pid));}

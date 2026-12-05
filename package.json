@@ -1,0 +1,54 @@
+{
+  "name": "stronghold-protocol-alliance",
+  "version": "0.3.3",
+  "private": true,
+  "description": "卫戍协议联机服务端、网页客户端和规程引擎",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/isomerpoi/Stronghold-Protocol-Server",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isomerpoi/Stronghold-Protocol-Server.git"
+  },
+  "bugs": {
+    "url": "https://github.com/isomerpoi/Stronghold-Protocol-Server/issues"
+  },
+  "keywords": [
+    "arknights",
+    "auto-chess",
+    "tower-defense",
+    "co-op",
+    "browser-game",
+    "fan-game"
+  ],
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "vendor": "node tools/vendor.mjs",
+    "assets": "node tools/vendor.mjs && node tools/fetch-assets.mjs",
+    "postinstall": "node tools/vendor.mjs",
+    "test": "node --test test/local.test.js",
+    "test:browser": "node test/browser.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "htm": "^3.1.1",
+    "pixi-spine": "^4.0.6",
+    "pixi.js": "^7.4.2",
+    "preact": "^10.29.8",
+    "ses": "2.3.0",
+    "three": "^0.186.1",
+    "ws": "^8.22.0",
+    "acorn": "8.18.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.12.0",
+    "globals": "^17.13.0",
+    "puppeteer-core": "^25.12.0",
+    "typescript": "^5.9.2"
+  }
+}

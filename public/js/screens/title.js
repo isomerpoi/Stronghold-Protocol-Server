@@ -1,0 +1,353 @@
+import { NodePicker } from '/js/ui/nodePicker.js';
+import { prepareEntryConnection } from '/js/federation.js';
+// Title screen: season-style backdrop, big title 卫戍协议：盟约, remembered nickname, 开始, the language menu
+// (中文 | English | every pack in public/i18n/, ui/lang.js; a title in an alphabetic script — English — is the big one and
+// the small wordmark above it hides).
+//
+// Pressing 开始 validates the nickname (1..NAME_MAX_LEN chars, no control characters), stores it,
+// marks this tab as "entered" (so reloads skip the title) and hands the name to net.js, which
+// sends `hello` (now, or as soon as the socket is open). The router then shows the lobby.
+//
+// Backdrop art: if data/assets.json lists a UI backdrop (`ui.titleBackdrop`, or one of the
+// entry/loading illustration names) it is layered under the CSS art; otherwise the screen is
+// pure CSS/SVG (radar, ridgelines, glow), so it never issues a request that can 404.
+//
+// Online preload and local import are provided by the existing compact PreloadPanel.
+//
+// Plugins (DESIGN §32 P1a, the design study's §7.4): when the server has unofficial plugins (content.plugins of /healthz or
+// welcome — content.js installedCount), the footer says 「本服务器安装了 N 个插件」 — a button that loads the list
+// (ui/pluginPanel.js InstalledPlugins, which fetches the catalogue when it opens); nothing on a server without any, which
+// the page never asks for its catalogue — and the title page loads none of the panel's code.
+
+import { ResumeMatchButton } from '/js/ui/resumeMatch.js';
+import { useEffect, useMemo, useRef, useState } from '/vendor/hooks.module.js';
+import { NAME_MAX_LEN, APP_VERSION, DEV_BUILD } from '/client-shared/constants.js';
+import { html, Button, Icon, MicroLabel, TextField, PingPill } from '/js/ui/components.js';
+import { GuideButton } from '/js/ui/guide.js';
+import { openStats } from '/js/screens/stats.js';
+import { toast } from '/js/ui/toasts.js';
+import { net, identity } from '/js/net.js';
+import { store, useStore, shallowEqual } from '/js/store.js';
+import { data, useData } from '/js/data.js';
+import { FullscreenButton, PwaInstallButton, detectFeatures } from '/js/ui/device.js';
+import { LangToggle, useLang } from '/js/ui/lang.js';
+import { t, N_ } from '/client-shared/i18n.js';
+import { scriptOf } from '/client-shared/i18nPacks.js';
+import { GIcon } from '/js/ui/gameComponents.js';
+import { SettingsModal } from '/js/ui/settings.js';
+import { PreloadPill, PreloadPanel, usePreloadState } from '/js/ui/preloadModal.js';
+import { ServerPicker, currentGameNode } from '/js/ui/serverPicker.js';
+import { GAME_NODES, serverEntryUrl } from '/client-shared/serverSelection.js';
+import { installedCount } from '/js/content.js';
+import { sanitizeName, isValidName } from '/js/ui/playerName.js';
+import { spriteUrl as allianceSprite, mountAllianceBackdrop, resourcesReady } from '/js/ui/allianceScene.js';
+import { loadBackdropPref } from '/js/ui/hubBackdrop.js';
+
+export { stripLoneSurrogates, sanitizeName, isValidName } from '/js/ui/playerName.js';
+
+/**
+ * Enter the game shell with a nickname (title → lobby).
+ * @param {string} rawName
+ * @returns {boolean} false when the name is invalid
+ */
+export function enterSession(rawName) {
+  const name = sanitizeName(rawName);
+  if (!name) return false;
+  const session = store.get().session;
+  if (session.preloadRequired && !session.preloadReady) return false;
+  identity.saveName(name);
+  identity.setEntered(true);
+  store.set((s) => ({ me: { ...s.me, name }, session: { ...s.session, entered: true } }));
+  net.setName(name);
+  return true;
+}
+
+// data/assets.json `ui` keys are 'group/key' (docs/ASSETS.md).
+const BACKDROP_KEYS = ['titleBackdrop', 'entry/bkg_01', 'entry/bkg_02'];
+const RIDGE_KEYS = ['titleRidges', 'entry/bg_mountains_tiled'];
+
+/**
+ * Find a UI image URL in data/assets.json (tolerant of a few plausible shapes).
+ * @param {any} assets
+ * @param {string[]} names
+ * @returns {string|null}
+ */
+export function findUiAsset(assets, names) {
+  if (!assets || typeof assets !== 'object') return null;
+  const asUrl = (v) => {
+    if (typeof v === 'string') return v;
+    if (v && typeof v === 'object') return v.url || v.path || v.src || null;
+    return null;
+  };
+  const ui = assets.ui;
+  if (ui && typeof ui === 'object' && !Array.isArray(ui)) {
+    for (const n of names) {
+      const u = asUrl(ui[n]);
+      if (u) return u;
+    }
+  }
+  const lists = [Array.isArray(ui) ? ui : null, Array.isArray(assets.files) ? assets.files : null].filter(Boolean);
+  for (const list of lists) {
+    for (const n of names) {
+      const hit = list.map(asUrl).find((u) => typeof u === 'string' && u.includes('/ui/') && u.toLowerCase().split('/').pop().startsWith(n.toLowerCase()));
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+// Dot-matrix watchtower emblem (13×14 bitmap; dots grow toward the base for depth).
+const EMBLEM = [
+  'XXX..XXX..XXX',
+  'XXX..XXX..XXX',
+  'XXXXXXXXXXXXX',
+  '.XXXXXXXXXXX.',
+  '..XXXXXXXXX..',
+  '..XXXXXXXXX..',
+  '..XXXX.XXXX..',
+  '..XXXX.XXXX..',
+  '..XXXXXXXXX..',
+  '..XXXXXXXXX..',
+  '..XXXXXXXXX..',
+  '.XXXXXXXXXXX.',
+  'XXXXXXXXXXXXX',
+  'XXXXXXXXXXXXX',
+];
+
+/**
+ * The emblem (also the lobby hub's centrepiece, screens/lobby.js). `logo`: the 卫戍协议：盟约 event's season logo (the
+ * pyramid that ends the entry animation, entry/season_logo) in place of the dot-matrix tower — the title screen and
+ * the lobby hub use it (owner's request, 2026-10-25); the achievement plates keep the tower.
+ */
+export function Emblem({ logo = false, film = false } = {}) {
+  if (logo) {
+    // film: the size the entry animation leaves it at (its 1280×720 stage fitted to the screen: logo 144 px wide,
+    // brackets 12 × 129 px, 4 px apart) — the title screen, so the opening lands on it
+    const k = (px, axis) => `min(${(px / 12.8).toFixed(3)}vw,${(px / 7.2).toFixed(3)}vh)`;
+    const img = film ? `width:${k(144)};height:auto;` : '';
+    const br = film ? `width:${k(12)};height:${k(129)};` : '';
+    return html`<div class="emblem emblem--logo" aria-hidden="true" style=${film ? `gap:${k(4)}` : ''}>
+      <span class="emblem__bracket emblem__bracket--l" style=${br}></span>
+      ${resourcesReady() ? html`<img class="emblem__svg emblem__logo" src=${allianceSprite('logo')} alt="" draggable=${false}
+        style=${`${img}object-fit:contain;filter:drop-shadow(0 0 .1rem rgba(210,255,240,.22))`} />`
+        : html`<span class="emblem__svg emblem__logo" style=${`${img}display:block;aspect-ratio:177/156`}></span>`}
+      <span class="emblem__bracket emblem__bracket--r" style=${br}></span>
+    </div>`;
+  }
+  const dots = useMemo(() => {
+    const out = [];
+    EMBLEM.forEach((row, r) => {
+      [...row].forEach((ch, c) => {
+        if (ch !== 'X') return;
+        const rad = 0.2 + (r / (EMBLEM.length - 1)) * 0.2;
+        const accent = (r === 6 || r === 7) && (c === 5 || c === 7);
+        out.push({ cx: c + 0.5, cy: r + 0.5, r: rad, accent, d: (r * 13 + c) % 7 });
+      });
+    });
+    return out;
+  }, []);
+  return html`<div class="emblem" aria-hidden="true">
+    <span class="emblem__bracket emblem__bracket--l"></span>
+    <svg class="emblem__svg" viewBox="-0.5 -0.5 14 15">
+      ${dots.map((d, i) => html`<circle key=${i} cx=${d.cx} cy=${d.cy} r=${d.r} class=${d.accent ? 'is-accent' : `d${d.d}`} />`)}
+    </svg>
+    <span class="emblem__bracket emblem__bracket--r"></span>
+  </div>`;
+}
+
+function Ridges() {
+  return html`<svg class="title-bg__ridges" viewBox="0 0 1920 420" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="ridge-far" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#16231f" /><stop offset="1" stop-color="#0a0e0d" />
+      </linearGradient>
+      <linearGradient id="ridge-near" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#0f1714" /><stop offset=".6" stop-color="#080b0a" />
+      </linearGradient>
+      <linearGradient id="ridge-edge" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#17f9b7" stop-opacity="0" />
+        <stop offset=".3" stop-color="#17f9b7" stop-opacity=".55" />
+        <stop offset=".7" stop-color="#17f9b7" stop-opacity=".55" />
+        <stop offset="1" stop-color="#17f9b7" stop-opacity="0" />
+      </linearGradient>
+    </defs>
+    <path class="ridge ridge--far" fill="url(#ridge-far)" stroke="url(#ridge-edge)"
+      d="M0 420V250l120-40 90 30 90-70 60 20 80-70 80 55 80-25 90 70 90-20 80 50 100-15 90 25 90-55 90-55 70-55 70 45 80-20 90 65 80-20 100 55 100-20 100 40v180z" />
+    <path class="ridge ridge--near" fill="url(#ridge-near)" stroke="url(#ridge-edge)"
+      d="M0 420V322l160-32 100 20 120-50 90 40 130-20 120 50 140-30 140 35 120-35 140 20 140-50 120 30 120-20 120 40 160-20v147z" />
+  </svg>`;
+}
+
+/**
+ * The title screen's backdrop (owner's request, 2026-10-25): the 卫戍协议：盟约 night / dusk lobby that ends the entry
+ * animation (ui/allianceScene.js), on the same cycle clock, so the opening hands over to the page without a cut.
+ * Still (the night) when the lobby's 动态效果 switch is off.
+ */
+function AllianceTitleBackdrop() {
+  const ref = useRef(null);
+  useEffect(() => {
+    let ctl = null;
+    try { ctl = mountAllianceBackdrop(ref.current, { motion: loadBackdropPref().motion }); } catch (err) { console.warn('[title] backdrop failed', err); }
+    return () => ctl?.destroy();
+  }, []);
+  return html`<div ref=${ref} class="title-bg__alliance" style="position:absolute;inset:0;overflow:hidden"></div>`;
+}
+
+const STATUS_TEXT = {
+  idle: N_('准备连接'), connecting: N_('正在连接服务器'), connected: N_('已连接服务器'), handshaking: N_('正在验证身份'),
+  online: N_('已连接服务器'), reconnecting: N_('连接中断，正在重连'), closed: N_('连接已关闭'),
+};
+
+/** Title screen component. */
+export function TitleScreen() {
+  const conn = useStore((s) => s.connection, shallowEqual);
+  const pendingJoin = useStore((s) => s.ui.pendingJoin);
+  const preloadRequired = useStore(s => !!s.session.preloadRequired);
+  const preloadReady = useStore(s => !!s.session.preloadReady);
+  useLang(); // re-render on a language switch
+  const currentName = useStore((s) => s.me.name);
+  const [name, setName] = useState(() => currentName || identity.loadName() || '');
+  // An import may restore the current name while this screen remains behind the stats overlay.
+  useEffect(() => {
+    if (currentName) setName((draft) => draft || currentName);
+  }, [currentName]);
+  const playAs = name;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [preloadOpen, setPreloadOpen] = useState(false);
+  const resourceState = usePreloadState();
+  useEffect(() => {
+    if (preloadRequired && !preloadReady &&
+        (['missing', 'error'].includes(resourceState.status) || resourceState.lastError)) setPreloadOpen(true);
+  }, [preloadRequired, preloadReady, resourceState.status, resourceState.lastError]);
+  const [selectingNode, setSelectingNode] = useState(false);
+  // A server switch transfers only a nickname in a fragment, never reconnect tokens or room keys.
+  const [switchName] = useState(() => {
+    const p = new URLSearchParams(location.hash.slice(1));
+    const value = sanitizeName(p.get('sp-enter') || '');
+    if (p.has('sp-enter')) { p.delete('sp-enter'); history.replaceState(null, '', location.pathname + location.search + (p.size ? '#' + p : '')); }
+    return value;
+  });
+  useEffect(() => {
+    if (switchName && !pendingJoin && (!preloadRequired || preloadReady)) enterSession(switchName);
+  }, [switchName, pendingJoin, preloadRequired, preloadReady]);
+  // the list of the server's plugins once loaded (ui/pluginPanel.js — a component in state: set through an updater)
+  const [Installed, setInstalled] = useState(null);
+  const openPlugins = () => {
+    import('/js/ui/pluginPanel.js').then((m) => setInstalled(() => m.InstalledPlugins), (err) => console.warn('[plugins] the list did not load', err));
+  };
+  const installed = useStore(installedCount);
+  const assetsSettled = useData('assets');
+  const assets = data.get('assets');
+  const backdropBase = findUiAsset(assets, BACKDROP_KEYS);
+  const backdrop = backdropBase && preloadReady ? backdropBase + (backdropBase.includes('?') ? '&' : '?') + 'resources=f3216bd82a48' : backdropBase;
+  const ridgesBase = findUiAsset(assets, RIDGE_KEYS);
+  const ridges = ridgesBase && preloadReady ? ridgesBase + (ridgesBase.includes('?') ? '&' : '?') + 'resources=f3216bd82a48' : ridgesBase;
+  // Track load/fail per URL (not as booleans reset in effects: an image can load before an effect runs).
+  const [bgLoadedUrl, setBgLoadedUrl] = useState(null);
+  const [ridgesLoadedUrl, setRidgesLoadedUrl] = useState(null);
+  const [ridgesFailedUrl, setRidgesFailedUrl] = useState(null);
+  const bgLoaded = !!backdrop && bgLoadedUrl === backdrop;
+  const ridgesLoaded = !!ridges && ridgesLoadedUrl === ridges;
+  const ridgesFailed = !!ridges && ridgesFailedUrl === ridges;
+  // CSS ridgelines only when there is no ridge art (avoids a swap flash when the art arrives).
+  const cssRidges = assetsSettled && (!ridges || ridgesFailed);
+
+  const valid = isValidName(playAs);
+  const start = async () => {
+    if(selectingNode)return;
+    if (!valid) { toast('请输入博士代号', 'warn'); return; }
+
+    if (preloadRequired && !preloadReady) {
+      if (resourceState.lastError) { setPreloadOpen(true);toast(resourceState.lastError, 'warn');return; }
+      if (resourceState.workerReady && (resourceState.cachedProfiles.full || resourceState.onlineMode)) resourceState.retryAdmission?.();
+      else void resourceState.checkEntry?.();
+      toast('正在连接在线资源，请稍候再开始', 'warn');
+      return;
+    }
+    setSelectingNode(true);
+    try { await prepareEntryConnection(net,identity);enterSession(playAs); }
+    catch(error) { toast(error.message||'选服失败，请稍后重试','warn'); }
+    finally { setSelectingNode(false); }
+  };
+
+  const online = conn.status === 'online' || conn.status === 'connected';
+  const dotClass = online ? 'is-on' : conn.status === 'reconnecting' || conn.status === 'connecting' || conn.status === 'handshaking' ? 'is-warn' : 'is-bad';
+
+  // touch screens: no autofocus (it would pop the on-screen keyboard over a landscape phone's whole view)
+  const touchUi = useMemo(() => detectFeatures().coarse, []);
+  // a title in an alphabetic script (English, French …) is the big one in the display face and the wordmark above it
+  // hides; a CJK / kana / Hangul title keeps the Chinese layout (shared/i18nPacks.js scriptOf — a pack needs no flag)
+  const alphabetic = scriptOf(t('卫戍协议')) === 'alphabetic';
+  return html`<div class="screen title-screen">
+    <div class="title-bg" aria-hidden="true">
+      <${AllianceTitleBackdrop} />
+      <span class="cross" style="left:7%;top:22%"></span>
+      <span class="cross" style="left:93%;top:30%"></span>
+      <span class="cross" style="left:14%;top:70%"></span>
+      <span class="cross" style="left:88%;top:62%"></span>
+      <span class="cross" style="left:60%;top:12%"></span>
+    </div>
+
+    <div class="title-corner title-corner--tl">
+      <span class="title-corner__mark"></span>
+      <div><${MicroLabel} tone="mint">RHODES ISLAND // SIMULATION SERVICE<//><br /><${MicroLabel}>TACTICAL CO-OP NODE · 02<//></div>
+    </div>
+    <div class="title-corner title-corner--tr">
+      <div>
+        <div class="title-corner__tools">
+          <${Button} variant="ghost" size="sm" icon="chart" class="title-stats" onClick=${openStats} title=${t('统计数据')}>${t('统计')}<//>
+          <${LangToggle} class="title-lang" />
+        </div>
+        <${MicroLabel} tone="hi">TARGET POINT<//><br /><${MicroLabel}>STRONGHOLD PROTOCOL<//>
+      </div>
+    </div>
+
+    <main class="title-main">
+      <${Emblem} logo=${true} film=${true} />
+      ${alphabetic ? null : html`<div class="title-en">
+        <span class="title-en__a">STRONGHOLD PROTOCOL</span>
+        <span class="title-en__b">ALLIANCE</span>
+      </div>`}
+      <h1 class=${`title-cn${alphabetic ? ' title-cn--latin' : ''}`}>${t('卫戍协议')}<span class="title-cn__colon">${alphabetic ? ': ' : '：'}</span><em>${t('规程')}</em></h1>
+      <p class="title-tag">${t('调配资金与干员，与同伴协同布防，抵御多波次进攻，直至击败敌方领袖。')}</p>
+
+      <div class="title-login">
+        ${pendingJoin ? html`<div class="title-invite">
+          <${Icon} name="key" />
+          <span>${t('收到同盟邀请')}</span><b class="num">${pendingJoin}</b><span class="t-lo">${t('· 输入代号后将自动加入')}</span>
+        </div>` : null}
+        <${TextField} label=${t('博士代号')} micro="CALLSIGN" size="lg" icon="user" value=${name} maxLength=${NAME_MAX_LEN}
+          placeholder=${t('输入你的代号（最多 {NAME_MAX_LEN} 字）', { NAME_MAX_LEN })} autoFocus=${!touchUi}
+          onInput=${setName} onEnter=${start} />
+        <${Button} variant="primary" size="xl" block=${true} iconRight="chevrons" disabled=${!valid || selectingNode} loading=${selectingNode} onClick=${start}>
+          开始<//>
+        <div class="title-conn">
+
+          ${conn.status === 'online' ? html`<${PingPill} ms=${conn.ping} />` : null}
+          <${GuideButton} class="title-guide" label=${t('玩法说明')} />
+          <button type="button" class="title-settings fsbtn tapx" aria-label=${t('设置')} title=${t('设置')}
+            onClick=${() => setSettingsOpen(true)}><${GIcon} name="gear" /></button>
+          <${FullscreenButton} class="title-fs" />
+        </div>
+      </div>
+
+    </main>
+
+    <${SettingsModal} open=${settingsOpen} onClose=${() => setSettingsOpen(false)} />
+
+    ${Installed ? html`<${Installed} open=${true} onClose=${() => setInstalled(null)} />` : null}
+
+    <footer class="title-foot">
+      <${ResumeMatchButton} />
+      <${PwaInstallButton} />
+      ${installed ? html`<button type="button" class="title-plugins" data-testid="title-plugins" onClick=${openPlugins}>
+        <${Icon} name="info" />${t('本服务器安装了 {n} 个插件', { n: installed })}</button>` : null}
+      <span>${t('非官方同人复刻 · 游戏素材版权归 上海鹰角网络 / Yostar 所有')}</span>
+      <span class="title-foot__meta">
+        <a class="title-repo" href="https://github.com/isomerpoi/Stronghold-Protocol-Server" target="_blank" rel="noopener noreferrer">${t('项目仓库')}</a>
+        <${MicroLabel}>v${APP_VERSION} · WEB SIMULATION<//>
+        ${DEV_BUILD ? html`<span class="title-dev" role="note">${t('开发版 · 不稳定，请勿用于公开服务器')}</span>` : null}
+      </span>
+    </footer>
+  </div>`;
+}
