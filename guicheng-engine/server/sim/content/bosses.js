@@ -635,6 +635,33 @@ function kitBlade(ab, e, b, tpl) {
 const isGun = (o) => /enemy_9017_achunt/.test(o.defId);
 const isSpring = (o) => /enemy_90(18|19|20)_actrp/.test(o.defId);
 
+function markedGun(b, gun) {
+  return gun?.alive && gun.mem.ab?.traceUntil > b.time;
+}
+
+// The client filters on achunt_trace_target. Its tie order isn't in the prefab.
+// Prefer the nearest marked caster, retaining the current one on equal distance.
+function springTarget(b, spring, current) {
+  let best = null, distance = Infinity;
+  for (const gun of b.enemies) {
+    if (!isGun(gun) || !markedGun(b, gun)) continue;
+    const d = (gun.x - spring.x) ** 2 + (gun.y - spring.y) ** 2;
+    const tied = Math.abs(d - distance) < 1e-8;
+    const preferTie = tied && (gun === current || (best !== current && gun.id < best.id));
+    if ((!tied && d < distance) || preferTie) {
+      best = gun;
+      distance = d;
+    }
+  }
+  return best;
+}
+
+function endSpringDash(b, spring) {
+  spring.mem.ab.dash = null;
+  b.removeBuff(spring, 'boss:dash');
+  if (spring.route) spring.route.pts = null;
+}
+
 function kitGun(ab, e, b) {
   const hidden = /_2$/.test(e.defId);
   const step = T(ab, '2.attack_speed') ?? 0, maxN = T(ab, '2.max_stack_cnt') ?? 0;
@@ -716,14 +743,30 @@ function kitGun(ab, e, b) {
       cd: s2.cd, icd: s2.icd, sk: s2, cond: (b2) => b2.enemies.some((o) => o.alive && isSpring(o)),
       fire(b2, e2) { // 【末日布道】 springs chase 铳 for the whole 5 s gain, invulnerable, trampling operators (kitSpring)
         // PRTS “碎铳之簧” 追逐模式 "不进行普通攻击": `disarm` for the dash (until 0.1.3 it kept shooting while it ran).
-        // Each gun casts on its own data timer, and a cast takes every spring — on a pair field the later of the two
-        // calls retargets them all to its gun (handbook 「持续召唤场上所有“碎铳之簧”向自身移动」; no stagger, no lock while
-        // a chase runs: PR #347's pair coordination is not taken, the data has neither)
+        // Older templates (including replays) target the last caster directly.
+        const marked = templateOf(b2)?.springTargeting === 'marked';
+        const duration = s2.bb.dog_duration ?? 0;
+        const until = b2.time + duration;
+        const pair = marked && b2.enemies.some(o => o !== e2 && o.alive && isGun(o));
+        if (marked) e2.mem.ab.traceUntil = until;
         for (const sp of b2.enemies) {
           if (!sp.alive || !isSpring(sp) || !sp.mem.ab) continue;
-          sp.mem.ab.dash = { until: b2.time + (s2.bb.dog_duration ?? 0), mul: 1 + (s2.bb.move_speed ?? 0), gun: e2, hit: new Set() };
-          b2.addBuff(sp, { key: 'boss:dash', duration: s2.bb.dog_duration ?? 0, visible: true, flags: { invulnerable: true, noMove: true, unblockable: true, disarm: true } });
-          b2.fx('dash', { x: sp.x, y: sp.y, id: sp.id, tx: e2.x, ty: e2.y });
+          const active = sp.mem.ab.dash;
+          if (marked && active?.until > b2.time) {
+            // An overlapping cast adds a candidate, not a second trample hit.
+            active.until = Math.max(active.until, until);
+            active.nextSearch = 0;
+          } else {
+            sp.mem.ab.dash = { until, mul: 1 + (s2.bb.move_speed ?? 0), gun: marked ? null : e2, hit: new Set() };
+            if (marked) {
+              // mirror() spawns the other caster one tick later. Collect both marks
+              // before the first direction/FX choice, regardless of enemy iteration order.
+              sp.mem.ab.dash.searchAfter = b2.tickCount + (pair ? 1 : -1);
+              sp.mem.ab.dash.nextSearch = 0;
+            }
+          }
+          b2.addBuff(sp, { key: 'boss:dash', duration, visible: true, flags: { invulnerable: true, noMove: true, unblockable: true, disarm: true } });
+          if (!marked) b2.fx('dash', { x: sp.x, y: sp.y, id: sp.id, tx: e2.x, ty: e2.y });
         }
       },
     });
@@ -802,17 +845,28 @@ function kitSpring(ab, e) {
       tick(b, e2, a, dt) {
         if (!P.up && P.downAt != null && b.time - P.downAt >= regen) raise(b);
         const d = e2.mem.ab.dash;
-        if (!d || unbalancedNow(b, e2)) return;                               // (失衡: no scripted move meanwhile)
+        if (!d) return;
+        const marked = d.searchAfter != null;
+        if (marked) {
+          if (b.time >= d.until) return endSpringDash(b, e2);
+          if (b.tickCount <= d.searchAfter) return;
+          if (b.time >= d.nextSearch || !markedGun(b, d.gun)) {
+            const next = springTarget(b, e2, d.gun);
+            if (!next) return endSpringDash(b, e2);
+            if (next !== d.gun) b.fx('dash', { x: e2.x, y: e2.y, id: e2.id, tx: next.x, ty: next.y });
+            d.gun = next;
+            d.nextSearch = b.time + (kind === 'arts' ? 0.25 : 1);
+          }
+        }
+        if (unbalancedNow(b, e2)) return;
         // 追逐模式 lasts the whole gain (PRTS 末日布道 "令全场的“碎铳之簧”获得5秒增益…增益期间切换为追逐模式"; “碎铳之簧”
         // 追逐模式 "持续追踪令其进入该形态的场上的假想敌：铳移动" — no arrival clause, unlike the 铳's own 冲锋模式): reaching
-        // the gun does not end it, the spring keeps following the gun until the 5 s are over (PR #347 by @CXUtk; until
-        // 0.2.1 it ended on arrival or within 1 tile). The casting gun dead: the nearest other gun; none left on the
-        // field: it holds still, the gain running on.
+        // the gun does not end it. Only legacy templates fall back to an unmarked gun if the caster dies.
         const g = d.gun && d.gun.alive ? d.gun : gun(b);
         if (g) stepToward(e2, g.x, g.y, e2.s.moveSpeed * d.mul * MOVE_SCALE * dt);
         // 追逐模式 "对进入自身0.35半径范围内的我方单位（包括飞行单位）造成一次攻击力100%的物理普通伤害" (until 0.1.3: radius 0.5)
         for (const u of areaAllies(b, e2, e2.x, e2.y, CHARGE_RADIUS)) if (!d.hit.has(u)) { d.hit.add(u); hurt(b, e2, u, e2.s.atk, 'phys'); }
-        if (b.time >= d.until) { e2.mem.ab.dash = null; b.removeBuff(e2, 'boss:dash'); if (e2.route) e2.route.pts = null; }
+        if (b.time >= d.until) endSpringDash(b, e2);
       },
     },
     // while shielded, every (spCost+1)-th attack (enemy SP +1 per attack, as 粉碎攻坚手's official text) adds the shield's
