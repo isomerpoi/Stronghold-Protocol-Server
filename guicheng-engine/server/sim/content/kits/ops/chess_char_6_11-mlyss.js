@@ -1,6 +1,7 @@
 // server/sim/content/kits/ops/chess_char_6_11-mlyss.js — 缪尔赛思 (char_249_mlyss) kit, tier 6.
 // Conventions of the tier-6 kits: ../shared/tier6.js; kit contract and rules: ../README.md.
 
+import { bodyInRange } from '../../../body.js';
 import {
   num, bv, tbb, tdesc, moduleBb, parseN, live, isTok, onDefaultSkill, selectedSkill, AROUND8, N4, bstate, bestTile,
   pullToward,
@@ -205,6 +206,22 @@ function mlyss(bb, chess, def) {
         const S = bstate(battle);
         S.robbed ??= new WeakMap(); // enemy → { atk, def } stolen by any 流形
         const mine = (t) => isTok(t, tokId, unit);
+        const erosion = num(mod.ep_damage_ratio);
+        if (erosion > 0) {
+          battle.on('damaged', ({ source, target, amount, type }) => {
+            if ((source !== unit && !mine(source)) || target?.side !== 'enemy' || !target.alive || !(amount > 0)) return;
+            if (type === 'element' || type === 'elemental') return;
+            battle.dealDamage(source, target, { type: 'element', element: 'erosion', amount: amount * erosion, tags: ['mlyss:erosion'] });
+          }, { owner: unit });
+          if (num(mod.atk_scale) > 0) battle.on('elementBurst', ({ target, element }) => {
+            if (element !== 'erosion' || target?.side !== 'enemy' || !live(unit)) return;
+            const copies = battle.allyUnits.filter(t => mine(t) && live(t));
+            const covers = a => bodyInRange(target, a.rangeKeys || []);
+            if (!covers(unit) && !copies.some(covers)) return;
+            battle.dealDamage(unit, target, { type: 'elemental', element, amount: unit.s.atk * mod.atk_scale, canDodge: false, tags: ['talent', 'mlyss:burst'] });
+            for (const t of copies) t.skill?.gainSp(num(mod.sp), 'talent');
+          }, { owner: unit });
+        }
         // her 流形 on the field (split clones aside: deployLimit 1 counts the 流形 itself)
         const standing = () => battle.allyUnits.some((t) => mine(t) && live(t) && !t.mem.mlyssClone);
         const cancelPending = () => { for (const p of unit.mem.mlyssPending.splice(0)) p.timer?.cancel?.(); };

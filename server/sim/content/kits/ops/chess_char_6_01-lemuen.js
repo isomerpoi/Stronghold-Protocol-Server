@@ -65,7 +65,7 @@ function ensureWanted(battle) {
     if (!ctx.dmg.isAttack && !ctx.dmg.isSkill) return;
     if (!t.findBuff('lemuen:wanted')) return;
     const lems = activeLem();
-    if (lems.length) ctx.dmg.mul *= Math.max(...lems.map((u) => u.mem.wantedScale));
+    if (lems.length) ctx.dmg.mul *= Math.max(...lems.map((u) => u.mem.wantedScale + (u === s ? u.mem.wantedSelf : 0)));
   });
   return W;
 }
@@ -226,6 +226,16 @@ function lemuen(bb, chess, def) {
       { install(battle, unit) { // 跨境追缉许可
         unit.mem.wantedInterval = num(t0.interval, 8);
         unit.mem.wantedScale = num(t0.damage_scale, 1);
+        unit.mem.wantedSelf = num(t0.damage_scale_add);
+        // 胜算 (DEA-X) scales even unmarked hits. The extra bounty above is personal.
+        const lo = num(tb.min_dist), hi = num(tb.max_dist), bonus = num(tb.damage_scale);
+        if (bonus > 0 && hi > lo) {
+          battle.on('hit', ({ source, target, dmg }) => {
+            if (source !== unit || target?.side !== 'enemy' || !(dmg.isAttack || dmg.isSkill)) return;
+            const d = bodyDist(target, unit.x, unit.y);
+            dmg.mul *= 1 + bonus * Math.max(0, Math.min(1, (d - lo) / (hi - lo)));
+          }, { owner: unit });
+        }
         const wanted = ensureWanted(battle);
         wanted.lemuens.add(unit);
         const wantedKeys = () => {

@@ -95,6 +95,18 @@ export default {
         },
       },
       talents: [
+        { install(battle, unit) {
+          const slow = num(chess.talents?.find(t => t.index === -1 && t.bb?.move_speed)?.bb.move_speed);
+          if (!slow) return;
+          battle.every(0.25, () => {
+            if (!unit.alive || !unit.deployed) return;
+            for (const e of battle.enemies) {
+              if (e.alive && unit.rangeKeys?.includes(keyOf(e.tileR, e.tileC))) {
+                battle.addBuff(e, { key: 'dminon:moduleSlow', duration: 0.4, mods: { moveMul: 1 + slow } });
+              }
+            }
+          }, { owner: unit });
+        } },
         { // 实质坍缩
           install(battle, unit) {
             unit.mem.dminon = { firstStep: new WeakSet(), lastSpread: -Infinity };

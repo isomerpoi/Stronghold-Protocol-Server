@@ -124,9 +124,20 @@ function halo2(bb, chess, def) {
       } },
       { install(battle, unit) { // 能源解析
         const base = bv(t1, 'damage_scale', 1), maxS = bv(t1, 'damage_scale_max', base), iv = bv(t1, 'interval', 7);
+        const sp = num(mod.sp_recovery_per_sec);
+        const amp = num(mod.damage_scale, 1);
+        if (amp > 1) battle.on('hit', ctx => {
+          const a = ctx.source;
+          if (!live(unit) || a?.kind !== 'op' || a.side !== 'ally' || ctx.dmg.type !== 'arts') return;
+          if (Math.abs(a.tileR - unit.tileR) + Math.abs(a.tileC - unit.tileC) > 1) return;
+          // Multiple sources of 术法充盈 use the strongest multiplier.
+          const prev = ctx.dmg.haloArts ?? 1;
+          if (amp > prev) { ctx.dmg.mul *= amp / prev; ctx.dmg.haloArts = amp; }
+        }, { owner: unit });
         const stay = new WeakMap();
         aura(battle, unit, 0.25, () => {
           const inR = enemiesIn(battle, unit);
+          if (sp > 0 && inR.length) battle.addBuff(unit, { key: 'halo2:sp', duration: 0.35, mods: { spRecoveryFlat: sp } });
           for (const e of battle.enemies) if (!inR.includes(e)) stay.delete(e);
           for (const e of inR) {
             const t = (stay.get(e) ?? 0) + 0.25;

@@ -191,14 +191,19 @@ export default {
         { install(battle, unit) { // 开放性开局
           const sp = num(t0.sp), mul = num(t0.respawn_time, 1);
           const left = (a) => isOp(a) && a.ownerId === unit.ownerId && (a === unit || a.base.cost < num(unit.mem.eyeCost));
+          const atk = num(t0.atk);
+          const grant = a => {
+            if (sp > 0 && a.skill) a.skill.gainSp(sp, 'talent');
+            if (atk > 0) battle.addBuff(a, { key: 'svash2:opening', mods: { atkPct: atk } });
+          };
           battle.on('battleStart', () => {
-            if (!on(unit) || !(sp > 0)) return;
-            for (const a of battle.allies(unit.ownerId)) if (left(a) && a.skill) a.skill.gainSp(sp, 'talent');
+            if (!on(unit)) return;
+            for (const a of battle.allies(unit.ownerId)) if (left(a)) grant(a);
           }, { owner: unit });
           battle.on('deploy', (c) => {
             const a = c.unit;
             if (c.initial || !left(a) || !(a === unit || on(unit))) return;
-            if (sp > 0 && a.skill) a.skill.gainSp(sp, 'talent');
+            grant(a);
           }, { owner: unit });
           battle.on('death', (c) => {
             const a = c.unit;
@@ -243,6 +248,19 @@ export default {
             const line = battle.enemiesInKeys(unit.rangeKeys, unit, { ...unit.profile, canHitFly: true }).filter((e) => e !== main && onLine(e));
             if (line.length) c.targets = [main, ...line];
           }, { owner: unit, priority: 10 });
+        }
+        // CSR-X uses the same cost ordering as the Eye. An empty queue still
+        // consumes the first deployment. cutCost restores the price on return.
+        if (chess.module?.id === 'uniequip_002_svash2') {
+          const discount = -num(talent(chess, -1).value);
+          battle.on('deploy', ({ unit: a, move }) => {
+            if (a !== unit || move || unit.mem.firstDiscountUsed) return;
+            unit.mem.firstDiscountUsed = true;
+            const { waiting } = waitingArea(battle, unit);
+            const first = waiting.filter(w => Number.isFinite(w.respawnAt))
+              .sort((a, b) => a.base.cost - b.base.cost || a.id - b.id)[0];
+            cutCost(first, discount);
+          }, { owner: unit });
         }
         // waiting-area effects resolve when the op (re)deploys
         battle.on('deploy', (c) => {

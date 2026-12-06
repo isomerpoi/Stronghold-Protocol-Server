@@ -34,6 +34,18 @@ function straightRun(battle, r, c) {
   return m.get(r * COLS + c) ?? 0;
 }
 
+function frontTile(battle, unit) {
+  let best = null;
+  for (const k of unit.rangeKeys || []) {
+    const r = Math.floor(k / COLS), c = k % COLS;
+    if (!battle.grid.inRect(r, c)) continue;
+    const [lat, d] = toLocal(r - unit.tileR, c - unit.tileC, unit.dir);
+    if (lat !== 0) continue;
+    if (d > 0 && (!best || d > best.d)) best = { d, x: c, y: r };
+  }
+  return best;
+}
+
 export default {
   // ---------------------------------------------------------------------------------------------------------------
   // 引星棘刺 — S2 解构涌潮 (instant / 2 charges elite): throws an alchemy unit at the target: for 12/15 s ground enemies
@@ -53,6 +65,10 @@ export default {
   chess_char_5_15_a: (bb, chess, def) => {
     const t0 = talent(chess, 0), t1 = talent(chess, 1), tm = talent(chess, -1);
     const sid = selectedId(chess, def);
+    // 边界感 snapshots the throw, without changing normal attacks or older modules.
+    const throwScale = num(def?.traitBb?.atk_up);
+    const castAtk = unit => throwScale > 0 ? unit.s.atk * throwScale : undefined;
+    const special = chess?.module?.id === 'uniequip_003_thorn2' && chess.module.level >= 2;
     const baseDur = num(bb.projectile_delay_time, num(bb.remaining_time, 12));
     const r0 = num(bb.projectile_range, 1.1), grow = num(bb.value), speed = num(bb.projectile_move_speed);
     const healMul = Math.max(0, num(bb.heal_scale, 1));
@@ -73,7 +89,7 @@ export default {
         for (const a of allies) battle.addBuff(a, { key: z.defKey, duration: AURA_DUR, mods: mods({ defFlat: num(bb.def) }) });
         if (z.acc >= 1 - 1e-9) {
           z.acc -= 1;
-          const regen = unit.s.atk * num(bb.hp_recovery_per_sec_ratio);   // 生命回复速度 (see the header)
+          const regen = (z.castAtk ?? unit.s.atk) * num(bb.hp_recovery_per_sec_ratio);   // 生命回复速度 (see the header)
           if (regen > 0) for (const a of allies) battle.addBuff(a, { key: z.key, duration: 1 + 2 * battle.dt, source: unit, mods: { hpRegen: regen } });
         }
         return;
@@ -105,7 +121,7 @@ export default {
             const t = battle.alliesInGrid(unit).filter((a) => a.hp > 0).sort((a, b) => a.hpRatio - b.hpRatio || b.deploySeq - a.deploySeq || a.id - b.id)[0];
             if (!t) return;
             const key = `thorn2:guard:${unit.id}:${unit.mem.zoneSeq = (unit.mem.zoneSeq ?? 0) + 1}`;   // its regen buff ("效果均可叠加")
-            const z = { type: 'guard', r: t.tileR, c: t.tileC, x: t.x, y: t.y, t: 0, acc: 0, dur: num(bb.projectile_delay_time, 6) + extend(battle, unit), key };
+            const z = { castAtk: castAtk(unit), type: 'guard', r: t.tileR, c: t.tileC, x: t.x, y: t.y, t: 0, acc: 0, dur: num(bb.projectile_delay_time, 6) + extend(battle, unit), key };
             (unit.mem.zones ??= []).push(z);
             battle.fx('zone', { x: z.x, y: z.y, id: unit.id, r: RING1, duration: z.dur });
           },
@@ -118,7 +134,7 @@ export default {
               .slice(0, Math.max(1, num(bb.max_target_token, 3)));
             const dur = num(bb.projectile_delay_time, 19) + extend(battle, unit);
             for (const a of ops) {
-              (unit.mem.zones ??= []).push({ type: 'sea', anchor: a, x: a.x, y: a.y, t: 0, acc: Math.max(0.1, num(bb.interval, 1)) - AURA_IV, dur });
+              (unit.mem.zones ??= []).push({ castAtk: castAtk(unit), type: 'sea', anchor: a, x: a.x, y: a.y, t: 0, acc: Math.max(0.1, num(bb.interval, 1)) - AURA_IV, dur });
               battle.fx('zone', { x: a.x, y: a.y, id: unit.id, r: RING1, duration: dur });
             }
           },
@@ -135,16 +151,8 @@ export default {
           let t = list.find((e) => !e.isFlying) ?? list[0] ?? battle.allyTargetsInKeys(unit.rangeKeys, unit)[0];
           if (!t) {
             // PRTS 备注: no enemy in range → thrown at the farthest tile straight ahead inside her range
-            let best = null;
-            for (const k of unit.rangeKeys || []) {
-              const r = Math.floor(k / COLS), c = k % COLS;
-              if (!battle.grid.inRect(r, c)) continue;
-              const [lat, d] = toLocal(r - unit.tileR, c - unit.tileC, unit.dir);
-              if (lat !== 0) continue;
-              if (d > 0 && (!best || d > best.d)) best = { d, x: c, y: r };
-            }
-            if (!best) return;
-            t = best;
+            t = frontTile(battle, unit);
+            if (!t) return;
           }
           const extra = battle.alliesInGrid(unit).some((a) => a !== unit && isOp(a)) ? Math.min(num(t0.projectile_extend), num(t0.projectile_extend_max, Infinity)) : 0;
           // it drifts away from her deployment tile ("移动方向始终为远离棘刺部署位置中心的方向")
@@ -152,7 +160,7 @@ export default {
           // `key`: the fx re-sent every second as the unit drifts and grows is this one zone — the client updates it in
           // place instead of stacking a new layer each second (render/fx/zones.js; community report of 2026-10-06)
           const key = `thorn2:${unit.id}:${unit.mem.zoneSeq = (unit.mem.zoneSeq ?? 0) + 1}`;
-          const z = { x: t.x, y: t.y, vx: (dx / len) * speed, vy: (dy / len) * speed, t: 0, acc: 0, dur: baseDur + extra, key };
+          const z = { castAtk: castAtk(unit), x: t.x, y: t.y, vx: (dx / len) * speed, vy: (dy / len) * speed, t: 0, acc: 0, dur: baseDur + extra, key };
           (unit.mem.zones ??= []).push(z);
           battle.fx('zone', { x: z.x, y: z.y, id: unit.id, r: r0, duration: z.dur, key });
         },
@@ -161,15 +169,20 @@ export default {
         { install(battle, unit) { permBuff(battle, unit, 'thorn2:mind', { atkPct: num(t0.atk) }); } },
         { install(battle, unit) { // 视界
           const cnt = num(t1.cnt, 6);
+          const doubled = (r, c) => {
+            const p = unit.mem.visionTile;
+            return (p && Math.abs(p.y - r) <= 1 && Math.abs(p.x - c) <= 1)
+              || straightRun(battle, r, c) >= cnt;
+          };
           const ally = num(t1.attack_speed_ally), allyX = num(t1.attack_speed_ally_extra), foe = num(t1.attack_speed_enemy), foeX = num(t1.attack_speed_enemy_extra);
           whileOn(battle, unit, AURA_IV, () => {
             for (const a of battle.alliesFor(unit)) {
-              const v = ally + (straightRun(battle, a.tileR, a.tileC) >= cnt ? allyX : 0);
+              const v = ally + (doubled(a.tileR, a.tileC) ? allyX : 0);
               if (v) battle.addBuff(a, { key: 'thorn2:vision', duration: AURA_DUR, mods: { aspd: v } });
             }
             for (const e of battle.enemies) {
               if (!e.alive || e.hidden) continue;
-              const v = foe + (straightRun(battle, Math.round(e.y), Math.round(e.x)) >= cnt ? foeX : 0);
+              const v = foe + (doubled(Math.round(e.y), Math.round(e.x)) ? foeX : 0);
               if (v) battle.addBuff(e, { key: 'thorn2:vision', duration: AURA_DUR, mods: { aspd: v } });
             }
           });
@@ -180,6 +193,16 @@ export default {
         if (sid === 'skchr_thorn2_3') { // S3 被动效果：攻击范围扩大 (her own range, so also the DEFAULT trigger range)
           const g = skillGrid(chess, def);
           if (g) { unit.rangeGrid = g; battle.refreshRange(unit); }
+        }
+        if (special) {
+          // Recompute on actual deployments, not movement. This tile grants the same
+          // doubling as a straight road, and never counts as a ticking skill zone.
+          const place = () => {
+            unit.mem.visionTile = frontTile(battle, unit);
+            const p = unit.mem.visionTile;
+            if (p) battle.fx('zone', { id: unit.id, x: p.x, y: p.y, r: RING1, duration: 1 });
+          };
+          battle.on('deploy', ({ unit: u, move }) => { if (u === unit && !move) place(); }, { owner: unit });
         }
         // alchemy units keep working after she falls (they are already thrown)
         battle.every(AURA_IV, () => {
@@ -198,10 +221,10 @@ export default {
             for (const e of foes) battle.addBuff(e, { key: 'thorn2:rot', duration: AURA_DUR, mods: { healingTakenMul: healMul } });
             if (z.acc >= 1 - 1e-9) {
               z.acc -= 1;
-              for (const e of foes) battle.dealDamage(unit, e, { amount: unit.s.atk * num(bb.atk_scale), type: 'arts', isSkill: true, tags: ['skill', 'alchemy'] });
+              for (const e of foes) battle.dealDamage(unit, e, { amount: (z.castAtk ?? unit.s.atk) * num(bb.atk_scale), type: 'arts', isSkill: true, tags: ['skill', 'alchemy'] });
               // (白铁's 铁钳号 too, like a ground enemy — its kit cancels the hit)
-              for (const a of battle.allyTargetsInRadius(z.x, z.y, r, unit)) battle.dealDamage(unit, a, { amount: unit.s.atk * num(bb.atk_scale), type: 'arts', isSkill: true, tags: ['skill', 'alchemy'] });
-              const regen = unit.s.atk * num(bb.hp_recovery_per_sec_ratio_chr);   // 生命回复速度 (see the header)
+              for (const a of battle.allyTargetsInRadius(z.x, z.y, r, unit)) battle.dealDamage(unit, a, { amount: (z.castAtk ?? unit.s.atk) * num(bb.atk_scale), type: 'arts', isSkill: true, tags: ['skill', 'alchemy'] });
+              const regen = (z.castAtk ?? unit.s.atk) * num(bb.hp_recovery_per_sec_ratio_chr);   // 生命回复速度 (see the header)
               if (regen > 0) {
                 for (const a of battle.alliesInRadius(z.x, z.y, r, null)) {
                   if (battle.allySelectable(a, unit)) battle.addBuff(a, { key: `${z.key}:regen`, duration: 1 + 2 * battle.dt, source: unit, mods: { hpRegen: regen } });
@@ -220,7 +243,7 @@ export default {
           }
           for (const z of zones) {
             if (!z.burn) continue;
-            for (const e of z.burn.foes) if (e.alive) battle.dealDamage(unit, e, { amount: unit.s.atk * z.burn.scale, type: 'arts', isSkill: true, tags: ['skill', 'mySea'] });
+            for (const e of z.burn.foes) if (e.alive) battle.dealDamage(unit, e, { amount: (z.castAtk ?? unit.s.atk) * z.burn.scale, type: 'arts', isSkill: true, tags: ['skill', 'mySea'] });
             z.burn = null;
           }
           unit.mem.zones = zones.filter((z) => z.t < z.dur - 1e-9);

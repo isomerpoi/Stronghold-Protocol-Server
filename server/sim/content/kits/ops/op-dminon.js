@@ -1,10 +1,11 @@
 // op-dminon.js -- 国度 (char_4246_dminon), owned 6-star pick.
 // Simplified faithful kit: S1 is the ASPD stance, S2 adds ATK and one tile of
 // range, S3 is the long ATK/ASPD stance. The trait's 50% physical/arts dodge is
-// installed as a permanent talent buff; the "国度" ground aura is represented
-// by the arts damage type and the trait text in backups.json.
-import { num, skillRec, statBuff } from '../shared/tier1.js';
+// installed as a permanent talent buff. AMB-X also needs the ground aura.
+import { COLS } from '../../../constants.js';
+import { num, skillRec, statBuff, talentBb } from '../shared/tier1.js';
 
+const keyOf = (r, c) => r * COLS + c;
 const S1 = 'skchr_dminon_1';
 const S2 = 'skchr_dminon_2';
 const S3 = 'skchr_dminon_3';
@@ -31,6 +32,28 @@ export default {
         },
       },
       talents: [
+        { install(battle, unit) {
+          if (chess.module?.id !== 'uniequip_002_dminon') return;
+          const slow = num(talentBb(chess, -1).move_speed);
+          const t = talentBb(chess, 0);
+          const inRange = e => e.alive && unit.rangeKeys?.includes(keyOf(e.tileR, e.tileC));
+          battle.every(0.25, () => {
+            if (!unit.alive || !unit.deployed) return;
+            for (const e of battle.enemies) {
+              if (!inRange(e)) continue;
+              battle.addBuff(e, { key: 'dminon:moduleSlow', duration: 0.4,
+                mods: { moveMul: 1 + slow, aspd: e.isFlying ? 0 : num(t.attack_speed) } });
+            }
+          }, { owner: unit });
+          battle.every(1, () => {
+            if (!unit.alive || !unit.deployed) return;
+            for (const e of battle.enemies) {
+              if (inRange(e) && !e.isFlying) {
+                battle.dealDamage(unit, e, { type: 'arts', amount: unit.s.atk * num(t.atk_scale), tags: ['talent', 'dminon:kingdom'] });
+              }
+            }
+          }, { owner: unit });
+        } },
         { install(battle, unit) { statBuff(battle, unit, 'talent:dminon:dodge', { dodgePhys: 0.5, dodgeArts: 0.5 }); } },
       ],
     };
