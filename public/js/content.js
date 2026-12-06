@@ -585,6 +585,18 @@ export async function loadVersionSet(cs, id, { fetch: doFetch = defaultFetch, re
       values.set(name, catalogue);
     }));
   }
+  // Art is optional and independent of the signed gameplay tables.
+  if (/^act3autochess@V3_1[FU]?$/.test(id)) {
+    try {
+      const response = await doFetch('/data/local-regulation-art.json');
+      const art = response.ok ? await response.json() : null;
+      if (isObj(art?.assets) && isObj(art.local) && isObj(art.skins)) {
+        for (const key of ['assets', 'local', 'skins']) values.set(key, art[key]);
+      }
+    } catch {
+      // Keep the base catalogue when the optional pack is unavailable.
+    }
+  }
   return { cs, index, values, bounds, version: id, scripts: [], canSim: true, nativeVerified: false };
 }
 

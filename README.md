@@ -2,6 +2,8 @@
 
 卫戍协议联机社区版，包含 Node.js 游戏服务端、网页客户端、规程战斗引擎及各版本的玩法数据。非官方同人项目。
 
+> **GitHub 只提供源码和玩法数据。** 克隆仓库或下载源码 ZIP 后，还需要单独准备美术和声音资源。拿到配套素材包的玩家请看[素材包安装说明](#美术和声音)。
+
 ## 来源
 
 本仓库由 **isomerpoi** 独立维护。上游是 [sganggs/Stronghold-Protocol](https://github.com/sganggs/Stronghold-Protocol)，代码基线为 [v0.3.3](https://github.com/sganggs/Stronghold-Protocol/tree/v0.3.3)，对应提交 [f07b896](https://github.com/sganggs/Stronghold-Protocol/commit/f07b8965061bbc311ad7aa815879b09264a1e47d)。
@@ -55,10 +57,37 @@ npm start
 
 ## 美术和声音
 
-首次启动可以验证进房和规则。仓库不附带游戏美术、模型、专用字体或音频包。缺少素材时会出现占位、空白图层、静音和资源 404。建议先用默认网页主题。
+仓库和 GitHub Releases 均未提供游戏素材下载。没有素材时仍可验证进房和规则，画面可能有占位、空白图层、静音和资源 404。干员头像、立绘、Spine 模型、战场、特效、主题贴图、字体、语音和音乐均需另行准备。
+
+### 已取得配套素材包
+
+| 项目 | 2026 年 12 月 6 日版 |
+| --- | --- |
+| 文件名 | `Stronghold-Art-20261206.zip` |
+| 大小 | 压缩后 1,741,583,492 字节，解压后约 2.80 GB |
+| 资源数量 | 64,810 个，另附安装说明和文件清单 |
+| ZIP 的 SHA-256 | `a85587c4d0a698db2aff07f6ff799b7c4d276e183defbf6f5784db59eb6696b9` |
+
+Windows 用户可在压缩包所在文件夹运行 `Get-FileHash .\Stronghold-Art-20261206.zip`，将结果与上表核对。
+
+1. 下载最新的 `main`，安装 Node.js 22 或更新版本。建议使用较短的解压路径。已有自行修改的资源请先备份。
+2. 将单独取得的 `Stronghold-Art-20261206.zip` 解压到仓库根目录，合并同名的 `public/` 和 `data/`。解压后 `local-art-files.json` 应与 `package.json` 同级。此 ZIP 直接用于本地服务器，无需在游戏中导入。
+3. 在仓库根目录运行下列命令。首次安装依赖需要联网，逐文件校验可能需要几分钟。
+
+```sh
+npm ci
+node tools/verify-art.mjs
+npm start
+```
+
+4. 打开 [本地首页](http://127.0.0.1:3000/)。如果仍有缺图，请检查解压层级和校验结果，重启本地服务并刷新页面。
+
+素材包独立于源码更新。校验工具检查本地文件是否与包内清单一致。请仅使用有权使用的素材，代码许可证不授予游戏美术、字体或声音的再分发权。请勿把素材提交到仓库。
+
+### 自行配置资源
 
 - 有权使用的资源请按客户端请求的相对路径放入 `public/`。例如请求 `/assets/…` 的文件对应 `public/assets/…`，主题资源对应 `public/ui-art-20261112-r1/`，字体对应 `public/fonts/`。浏览器开发者工具的网络面板可以查看缺少哪些文件。
-- `data/assets.json` 和 `data/skins.json` 是资源索引。额外本地资源可配合 `data/local-assets.json`、`data/local-fx.json` 使用。部分内嵌贴图和字体已从公开代码移除，完整复现还需自行配置对应引用。
+- `data/assets.json` 和 `data/skins.json` 是资源索引。额外本地资源可配合 `data/local-assets.json`、`data/local-fx.json` 使用。三套规程可加载 `data/local-regulation-art.json` 中的 `assets`、`local`、`skins`，以及 `data/local-regulation-fx.json`。部分特效贴图另从 `data/local-recovered-textures.json` 读取。
 - 保留了上游基础素材工具，可运行 `node tools/fetch-assets.mjs --help` 查看参数。该工具依赖外部数据源，会重建基础索引。建议在单独副本运行，核对后再合并，社区新增素材需单独准备。
 - 补齐资源后重启服务并刷新。不要提交本地素材、配置或运行数据。
 

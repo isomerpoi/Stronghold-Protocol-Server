@@ -222,7 +222,7 @@ html[data-ac-terminal-theme="ac_s_closur"] .gtop__right .countdown::before{
   width:calc(var(--cd-h) * 2.05 + .28rem);
   height:calc(var(--cd-h) * 1.55 + .18rem);
   transform:translate(-50%,-52%);
-  background:url(/ui-art-20261112-r1/img/official/hub/ac/theme/almighty_closure/img_tv_center.png?v=closure5) center / contain no-repeat;
+  background:url(/ui-art-20261112-r1/img/official/hub/ac/theme/almighty_closure/img_tv_com.png?v=closure5) center / contain no-repeat;
   opacity:.92;
   filter:drop-shadow(0 0 6px rgba(89,243,254,.35));
 }

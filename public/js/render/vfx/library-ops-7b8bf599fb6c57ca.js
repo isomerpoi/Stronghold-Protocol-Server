@@ -130,7 +130,7 @@ export class FxLibrary {
         if (g && isObj(g['fx/prefabs']) && Object.keys(g['fx/prefabs']).length) groups = { fx: g.fx || {}, 'fx/prefabs': g['fx/prefabs'], 'fx/tex': g['fx/tex'] || {}, 'fx/mesh': g['fx/mesh'] || {} };
       }
       this.groups = withMorphGroups(includeSelectionFx(groups));
-      registerRecoveredTextures(this);
+      await registerRecoveredTextures(this);
       this.pluginFx = mergePluginFx(null, this.assets?.manifest?.fx);
       if (this.pluginFx.descriptors.size) {
         this.groups ||= { fx: {}, 'fx/prefabs': {}, 'fx/tex': {}, 'fx/mesh': {} };

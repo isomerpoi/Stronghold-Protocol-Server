@@ -579,6 +579,18 @@ export async function loadVersionSet(cs, id, { fetch: doFetch = defaultFetch, re
   await Promise.all(Array.from({ length: Math.min(CONTENT_PARALLEL, entries.length) }, worker));
   const bounds = await fetchChecked(base + official.url, official, { fetch: doFetch, retryDelays, wait, timeoutMs });
   if (!isObj(bounds) || bounds.v !== 1) throw new Error('bounds: not an official-bounds snapshot');
+  // Art is optional and independent of the signed gameplay tables.
+  if (/^act3autochess@V3_1[FU]?$/.test(id)) {
+    try {
+      const response = await doFetch('/data/local-regulation-art.json');
+      const art = response.ok ? await response.json() : null;
+      if (isObj(art?.assets) && isObj(art.local) && isObj(art.skins)) {
+        for (const key of ['assets', 'local', 'skins']) values.set(key, art[key]);
+      }
+    } catch {
+      // Keep the base catalogue when the optional pack is unavailable.
+    }
+  }
   return { cs, index, values, bounds, version: id, scripts: [], canSim: true, nativeVerified: false };
 }
 

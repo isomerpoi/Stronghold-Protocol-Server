@@ -1,5 +1,6 @@
 // Optional local browser check. Chromium itself is not bundled.
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import {startServer} from '../server/index.js';
 
@@ -8,6 +9,7 @@ let server;
 try {
   server = await startServer({host:'127.0.0.1',port:0,quiet:true});
   const origin = 'http://127.0.0.1:' + server.port;
+  const hasArt = existsSync(new URL('../local-art-files.json', import.meta.url));
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -21,13 +23,18 @@ try {
     console.log('Title', id);
   }
   for (const version of server.versions.welcome()) {
-    await page.evaluate(async ({id,cs,default:isDefault})=>{
+    await page.evaluate(async ({id,cs,default:isDefault}, hasArt)=>{
       const {loadVersionSet} = await import('/js/content.js');
       const {loadBrowserSim} = await import('/js/battle/simLoader.js');
       const base = id.startsWith('act3') ? '/rules/server/sim/' : '/sim/';
       let options = {base,cs};
       if (!isDefault) {
         const set = await loadVersionSet(cs,id,{retryDelays:[]});
+        if (hasArt && id.startsWith('act3')) {
+          for (const key of ['assets','local','skins']) {
+            if (!set.values.get(key)) throw Error('Missing regulation art catalogue ' + key);
+          }
+        }
         options = {...options,data:Object.fromEntries(set.values),bounds:set.bounds};
       }
       const sim = await loadBrowserSim(options);
@@ -45,7 +52,7 @@ try {
           worker.postMessage({id:1,method:'load',args:[{...options,data:options.data||sim.raw,official:true}]});
         });
       } finally {worker.terminate();}
-    },version);
+    },version,hasArt);
     console.log('Content + Worker',version.id);
   }
   assert.deepEqual(errors,[]);

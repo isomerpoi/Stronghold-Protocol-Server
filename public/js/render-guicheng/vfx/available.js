@@ -3,7 +3,7 @@
 // when effects were extracted). The served view answers `{ groups: {} }` on an install without effects; a server
 // without the view (an older one, a static host) may answer 404 — both mean "none".
 
-export const FX_LIST_URL = '/local-fx.json';
+export const FX_LIST_URL = '/data/local-regulation-fx.json';
 
 let listPromise = null;
 

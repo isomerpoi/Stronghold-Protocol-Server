@@ -878,7 +878,7 @@
 .gm__hud > .shopbar-tab { --p: min(calc(100vw / 1280), calc(100vh / 720)); right: calc(15 * var(--p)); bottom: calc(8 * var(--p)); width: calc(155 * var(--p)); height: calc(175 * var(--p));
   flex-direction: column; justify-content: flex-start; gap: 0; padding: 0; border: 0; background: none; }
 .gm__hud > .shopbar-tab::before { content: ''; position: absolute; left: calc(-14 * var(--p)); top: calc(-10 * var(--p)); width: calc(182 * var(--p)); height: calc(195 * var(--p)); pointer-events: none;
-  background: url(../../img/official/hub/ac/battle/bg_open%201.png) 0 0 / 100% 100% no-repeat; }
+  background: url(/ui-art-20261112-r1/img/official/hub/ac/battle/bg_open%201.png) 0 0 / 100% 100% no-repeat; }
 .gm__hud > .shopbar-tab::after { content: ''; position: absolute; z-index: -1; left: calc(-6 * var(--p)); top: calc(2 * var(--p)); width: calc(167 * var(--p)); height: calc(183 * var(--p)); pointer-events: none;
   background: url("/ui-art-20261112-r1/img/official/hub/ac/battle/bg_open_shadow.png") 0 0 / 100% 100% no-repeat; }
 .shopbar-tab .shopbar-tab__funds { position: relative; width: calc(110 * var(--p)); height: calc(37 * var(--p)); margin-top: calc(-9 * var(--p)); padding: 0 calc(22 * var(--p)) 0 0; justify-content: flex-end;
@@ -2542,7 +2542,7 @@
   .draft.setup-strategy .dband.is-sel::before,.draft.setup-strategy .draft-detail,.draft.setup-strategy .draft-detail__body { animation:none; }
 }
 
-.setup-diy { --tier-five:url("/optional-art/omitted"); --tier-six:url("/optional-art/omitted"); }
+.setup-diy { --tier-five:url("/optional-art/bcac2b72ec078313e0f6.png"); --tier-six:url("/optional-art/1850cd55fb0f7c003840.png"); }
 
 .setup-speaker { background-image:url("/ui-art-20261112-r1/img/official/hub/ac/theme/almighty_closure/img_char_spine_outer.png"); }
 .setup-strategy { --group-icon:url("/ui-art-20261112-r1/img/official/hub/img_group_title_icon_perm_bond.png"); }

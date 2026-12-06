@@ -761,8 +761,8 @@
 .draft.setup-strategy:where(.screen.brief, .screen.draft) .draft-detail,
 .draft.setup-strategy:where(.screen.brief, .screen.draft) .draft-detail__body { animation:none; }
 }
-.setup-diy:where(.screen.brief, .screen.draft) { --tier-five:url("/optional-art/omitted"); --tier-six:url("/optional-art/omitted"); }
-:where(.screen.brief, .screen.draft) .setup-speaker { background-image:url("/optional-art/omitted"); }
+.setup-diy:where(.screen.brief, .screen.draft) { --tier-five:url("/optional-art/bcac2b72ec078313e0f6.png"); --tier-six:url("/optional-art/1850cd55fb0f7c003840.png"); }
+:where(.screen.brief, .screen.draft) .setup-speaker { background-image:url("/optional-art/338d5ae4e542c4196b20.png"); }
 .setup-strategy:where(.screen.brief, .screen.draft) { --group-icon:url("/ui-art-20261112-r1/img/official/hub/img_group_title_icon_perm_bond.png"); }
 .setup-diy:where(.screen.brief, .screen.draft) { --ready-skin:url("/ui-art-20261112-r1/img/official/hub/ac/outer/btn_confirm.png"); --waiting-skin:url("/ui-art-20261112-r1/img/official/hub/ac/outer/btn_confirmed.png"); }
 /* ---- keyframes (renamed yxi-*) ---- */

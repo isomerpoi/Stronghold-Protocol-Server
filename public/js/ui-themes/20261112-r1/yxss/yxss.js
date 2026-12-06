@@ -717,8 +717,7 @@ function evoker() {
 // The player's own lobby music (自定义大厅音乐) still wins, a local event's music (bgmOverride) still comes first, and
 // volume, mute, fades and the "nothing is downloaded while silent" rule are audio.js's own. A battle keeps its draw through
 // 作战 → 联防 → 最终攻势; the next battle after a 休整期 draws again. A file that will not load falls back to the official
-// track for the rest of the page's life. The files sit beside this module with no extension (download managers leave
-// them alone, like the game's own /media/ URLs).
+// track for the rest of the page's life. The local art pack stores the tracks as MP3s beside this module.
 // 休整期 (v4.1, owner's request 2026-11-26): 時価ネットたなか as audio.js's segment player (_playSeg, the one local events
 // use) — the opening vocal (bars 0-3) once each time the phase starts, then the main 16 bars (8.436-40.436 s, 120 bpm) on
 // repeat; the second vocal part and the fade-out are cut. The file carries the loop's first half second after its end
@@ -726,7 +725,7 @@ function evoker() {
 const BGM_FILE = { lobby: 'lobby' };
 const BGM_BATTLE = ['battle-1', 'battle-2'];
 const REST = { id: 'yxss-rest', file: 'rest2', start: 0, loopStart: 8.536, loopEnd: 40.536 };
-const bgmUrl = (n) => new URL(`bgm/${n}`, import.meta.url).href;
+const bgmUrl = (n) => new URL(`bgm/${n}.mp3`, import.meta.url).href;
 const bgmKind = (key) => (key === 'lobby' || key === 'prep' ? key
   : typeof key === 'string' && /^(combat|unite|boss)(:|$)/.test(key) ? 'battle' : null);
 function themeMusic() {
