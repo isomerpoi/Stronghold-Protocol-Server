@@ -1,3 +1,4 @@
+import { MonstrRings } from '../../monstrHeal.js';
 const restoredFx=(()=>{
 // Battle time drives travel, pulse and cleanup, including pause and double speed.
 const extraKeys = {
@@ -79,7 +80,7 @@ function bindWolfMedia(lib){
     if(rows)for(const [key,paths] of Object.entries(entries))if(rows[key])rows[key]={...rows[key],...paths};
   }
 }
-import { appearanceFor, effectKey, unitWithMounts, ensureSkinsForViews } from '/js/render-guicheng/vfx/skinEffects.js';
+import { appearanceFor, effectKey, unitWithMounts, ensureSkinsForViews } from '/js/render14-r3/vfx/skinEffects.js';
 // render/vfx/wiring.js — the battle's events → official effects, generated from index.json (DESIGN §33.12): every
 // unit's normal attack (its mode `Default`, or the mode its skill switches to while the skill is on — the skill plan's
 // `modeName`, else `S<n>` for skill n; a mode's facing variant for the unit's facing) casts its `cast` effects at their
@@ -121,15 +122,16 @@ import { appearanceFor, effectKey, unitWithMounts, ensureSkinsForViews } from '/
 // 领主's ranged-kind 'atk' on the enemy it blocks is its Combat blow (`_combatKind`); a sim-melee attack whose official
 // ability shoots flies its projectile for show (蒂比: `attack`); a chain's line stays CHAIN_LINE_S (`chain`).
 
-import { spawnPoint, mountPoint, unitPoint, spawnKind, mountKind, spawnRotation, mountRotation, graphicRotation } from '/js/render-guicheng/vfx/mounts.js';
-import { projectileParts, paracurve, arcHeight, wobble } from '/js/render-guicheng/vfx/flight.js';
-import { GROUND_SPAWNS } from '/js/render-guicheng/vfx/effect.js?v=20261205d';
-import { SkillFx, fitsAttack, pickGroup, formMode } from '/js/render-guicheng/vfx/skillfx.js';
-import { TalentFx } from '/js/render-guicheng/vfx/talentfx.js';
-import { FunnelFx } from '/js/render-guicheng/vfx/funnelfx.js';
-import { YuWall, YU_WALL_SOURCE } from '/js/render-guicheng/vfx/yuwall.js';
-import { formModes } from '/js/render-guicheng/vfx/talents.js';
-import { shotOf, unitKeyOf } from '/js/render-guicheng/vfx/skills.js';
+import { spawnPoint, mountPoint, unitPoint, spawnKind, mountKind, spawnRotation, mountRotation, graphicRotation } from '/js/render14-r3/vfx/mounts.js';
+import { projectileParts, paracurve, arcHeight, wobble } from '/js/render14-r3/vfx/flight.js';
+import { GROUND_SPAWNS } from '/js/render14-r3/vfx/effect.js?v=20261205d';
+import { SkillFx, fitsAttack, pickGroup, formMode } from '/js/render14-r3/vfx/skillfx.js';
+import { TalentFx } from '/js/render14-r3/vfx/talentfx.js';
+import { FunnelFx } from '/js/render14-r3/vfx/funnelfx.js';
+import { YuWall, YU_WALL_SOURCE } from '/js/render14-r3/vfx/yuwall.js';
+import { formModes } from '/js/render14-r3/vfx/talents.js';
+import { shotOf, unitKeyOf } from '/js/render14-r3/vfx/skills.js';
+import { emitArkOperatorFx20261101, clearArkOperatorFx20261101 } from '/js/render14-r3/vfx/arkUpdateOperators20261101.js?v=oxi13';
 import { UF } from '/client-shared/constants.js';
 
 /** Battle seconds a non-oneshot cast effect lasts without its end event. */
@@ -303,7 +305,7 @@ const HARUKA_BUBBLE_HIT = 'haruka_talent_01_buff_hit';
 
 export class FxWiring {
   /**
-   * @param {import('/js/render-guicheng/vfx/system.js').OfficialFx} ofx
+   * @param {import('/js/render14-r3/vfx/system.js').OfficialFx} ofx
    * @param {{ unitKey?: (info: any) => string|string[]|null, record?: (info: any) => any, view?: (id: any) => any,
    *           speed?: (kind: string) => number }} [opts]  record: the unit's data record (render/app.js ctx.lookupDef — the
    *   skill plans read its skill); view: a battle view by id (the skill bindings place effects on a kit fx's target)
@@ -313,6 +315,7 @@ export class FxWiring {
     this.opts = opts;
     this.idx = null;
     this.flights = new Set();     // projectile flights in the air
+    this.monstrRings = new MonstrRings();
     this.walls = new Set();       // skill-held Yu S3 controller handles
     this.loops = new Map();       // `${unitId}|${status}` → handle
     this.melee = new Map();       // target id → the waiting blow { hits, modeGroups?, groups?, buffs?, src, t, n, hitT, window, seed }
@@ -338,6 +341,10 @@ export class FxWiring {
   /** index.json, once. */
   async ready() {
     if (!this.idx) { this.idx = await this.ofx.lib.index(); if(this.idx){bindWolfMedia(this.ofx.lib);addAmiya(this.idx,this.ofx.lib);} }
+    if (this.idx && this.ofx?.active && this.idx.prefabs?.oxi_skill_03_trail_01) {
+      const oxiKeys = ['oxi_skill_03_trail_01', 'oxi_skill_03_hit_01', 'oxi_skill_03_start_01', 'oxi_skill_03_buff_01'];
+      this.ofx.lib.preload(oxiKeys, { half: this.ofx.lite }).then(() => this.ofx.warm?.(oxiKeys), () => {});
+    }
     return !!this.idx;
   }
 
@@ -1614,6 +1621,7 @@ export class FxWiring {
   /** Stop every loop of a unit (it died / left): its status loops, its skill / charge loops, the skills' loops on it. */
   release(v) {
     const id = v?.id ?? v?.info?.id;
+    this.monstrRings.release(id);
     for (const [slot, h] of this.loops) if (slot.startsWith(`${id}|`)) { h.stop(); this.loops.delete(slot); }
     restoredFx.stopWheel(this,id);
     this.skills.release(v);
@@ -1640,6 +1648,7 @@ export class FxWiring {
 
   /** Once per frame after the views took the frame's sample (SkillFx.sync: mid-battle, passive, ready and charge loops). */
   sync(views) {
+    this.monstrRings.sync(this);
     if (!this.idx) return;
     const list = Array.isArray(views) ? views : [...views];   // (render/app.js passes the views Map's iterator)
     // A carrier can gain the bubble before the FX library is ready, or with official effects turned off.
@@ -1660,6 +1669,10 @@ export class FxWiring {
    * (the procedural fx is skipped).
    */
   simFx(kind, x, y, extra) {
+    if (kind === 'monstrHeal') {
+      this.monstrRings.heal(this, extra?.target, Number(extra?.dur) || 2);
+      return true;
+    }
     if (!this.idx) return false;
     if (restoredFx.visual(this,kind,x,y,extra))return true;
     if (this.transport.event(kind,x,y,extra)) return true;
@@ -1681,6 +1694,7 @@ export class FxWiring {
       return !!this.loops.get(`${extra.id}|${HARUKA_BUBBLE}`)?.effect;
     }
     if (kind === 'aphrisPath') return this._aphrisPath(extra);
+    if (kind === 'arkOperatorFx') return emitArkOperatorFx20261101(this, kind, x, y, extra || {});
     const t = this.talents.fx(kind, extra);
     // the floating units stand for the kit's 'drone' / 'drones' / 'droneLock' / 'overload' (render/vfx/funnelfx.js)
     const f = this.funnels.simFx(kind, x, y, extra);
@@ -1761,10 +1775,12 @@ export class FxWiring {
 
   /** Battle reset. */
   clear() {
+    clearArkOperatorFx20261101(this);
     for (const wall of this.walls) wall.kill();
     if(this.wheels)for(const id of this.wheels.keys())restoredFx.stopWheel(this,id);
     this.walls.clear();
     this.flights.clear();
+    this.monstrRings.clear();
     this.loops.clear();
     this.melee.clear();
     this.arrived.clear();

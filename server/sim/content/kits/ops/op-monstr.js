@@ -147,7 +147,7 @@ function prostsKit(owner, { atk }) {
           if (t.deploySeq !== seq || !up(t)) return;
           battle.every(PROSTS_BLEED_IV, (b, sched) => {
             if (t.deploySeq !== seq || !up(t)) { sched.cancel(); return; }
-            b.loseHp(t, dps * PROSTS_BLEED_IV, { source: t, tags: [TAG_PROSTS_BLEED] });
+            b.loseHp(t, dps * PROSTS_BLEED_IV, { source: t, silent: true, tags: [TAG_PROSTS_BLEED] });
           }, { owner: t, immediate: true });
         }, { owner: t });
       }, { owner: t });
@@ -246,9 +246,11 @@ export default {
         } },
         { install(battle, unit) { // 战术协同: every heal of hers ⇒ target and herself ASPD + (×talent_scale under S2)
           const d = num(t1.buff_duration), v0 = num(t1.attack_speed);
-          if (!(d > 0) || !(v0 > 0)) return;
           battle.on('heal', (c) => {
             if (c.source !== unit || c.opts?.regen || !c.target || c.target.side !== 'ally' || !(c.amount > 0)) return;
+            // Every link has its own recipient, including the delayed second chain.
+            battle.fx('monstrHeal', { x: c.target.x, y: c.target.y, target: c.target.id, dur: d > 0 ? d : 2 });
+            if (!(d > 0) || !(v0 > 0)) return;
             const v = v0 * (skillOn(unit, S2) ? num(b2.talent_scale, 1) : 1);
             const give = (x) => battle.applyStrongest(x, T2_KEY, { duration: d, value: v, mods: (a) => ({ aspd: a }), source: unit });
             give(c.target);

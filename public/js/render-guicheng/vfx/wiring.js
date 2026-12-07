@@ -1,3 +1,4 @@
+import { MonstrRings } from '../../monstrHeal.js';
 import { appearanceFor, effectKey, unitWithMounts } from '/js/render-guicheng/vfx/skinEffects.js';
 // render/vfx/wiring.js — the battle's events → official effects, generated from index.json (DESIGN §33.12): every
 // unit's normal attack (its mode `Default`, or the mode its skill switches to while the skill is on — the skill plan's
@@ -232,6 +233,7 @@ export class FxWiring {
     this.opts = opts;
     this.idx = null;
     this.flights = new Set();     // projectile flights in the air
+    this.monstrRings = new MonstrRings();
     this.walls = new Set();       // skill-held Yu S3 controller handles
     this.loops = new Map();       // `${unitId}|${status}` → handle
     this.melee = new Map();       // target id → the waiting blow { hits, modeGroups?, groups?, buffs?, src, t, n, hitT, window, seed }
@@ -1493,6 +1495,7 @@ export class FxWiring {
   /** Stop every loop of a unit (it died / left): its status loops, its skill / charge loops, the skills' loops on it. */
   release(v) {
     const id = v?.id ?? v?.info?.id;
+    this.monstrRings.release(id);
     for (const [slot, h] of this.loops) if (slot.startsWith(`${id}|`)) { h.stop(); this.loops.delete(slot); }
     this.skills.release(v);
     this.talents.release(v);
@@ -1516,6 +1519,7 @@ export class FxWiring {
 
   /** Once per frame after the views took the frame's sample (SkillFx.sync: mid-battle, passive, ready and charge loops). */
   sync(views) {
+    this.monstrRings.sync(this);
     if (!this.idx) return;
     const list = Array.isArray(views) ? views : [...views];   // (render/app.js passes the views Map's iterator)
     // A carrier can gain the bubble before the FX library is ready, or with official effects turned off.
@@ -1535,6 +1539,10 @@ export class FxWiring {
    * (the procedural fx is skipped).
    */
   simFx(kind, x, y, extra) {
+    if (kind === 'monstrHeal') {
+      this.monstrRings.heal(this, extra?.target, Number(extra?.dur) || 2);
+      return true;
+    }
     if (!this.idx) return false;
     if (kind === 'shield' && extra?.kind === 'bubble') {
       return !!this.loops.get(`${extra.id}|${HARUKA_BUBBLE}`)?.effect;
@@ -1623,6 +1631,7 @@ export class FxWiring {
     for (const wall of this.walls) wall.kill();
     this.walls.clear();
     this.flights.clear();
+    this.monstrRings.clear();
     this.loops.clear();
     this.melee.clear();
     this.arrived.clear();
