@@ -169,6 +169,7 @@ export class MatchBandSkills {
     s.roundUsed = -1;
     s.usesRound = 0;
     s.marks = {};
+    s.pending.prepFin = [];
     s.tiles = (s.tiles || []).filter(t => t.kind === 'treasure');
     return s;
   }
@@ -192,6 +193,7 @@ export class MatchBandSkills {
       }
       s.pending.repay = null;
     }
+    s.pending.prepFin = [];
     s.pending.equipDiscount = 0;
     return s;
   }
@@ -414,14 +416,21 @@ export class MatchBandSkills {
     return {};
   }
 
+  _hasPrepFinGarrison(ps, piece) {
+    const gd = ps?.gd || this.gd;
+    const rec = piece?.kind === 'chess' ? gd?.chess?.(piece.id) : null;
+    return Array.isArray(rec?.garrisonIds) && rec.garrisonIds.some((gid) => gd?.garrison?.(gid)?.eventType === 'SERVER_PREP_FIN');
+  }
+
   /** The chess pieces a skill may name: a board-only skill (its effect lands in the battle) or any owned piece. */
   _skillChessPieces(ps, entry) {
     const out = [];
+    const ok = (piece) => piece && piece.kind === 'chess' && (entry.id !== 'aceffect_band_90' || this._hasPrepFinGarrison(ps, piece));
     if (entry.targetScope === 'board') {
-      for (const piece of ps.board?.values?.() ?? []) if (piece && piece.kind === 'chess') out.push(piece);
+      for (const piece of ps.board?.values?.() ?? []) if (ok(piece)) out.push(piece);
       return out;
     }
-    for (const piece of ps.allChess?.() ?? []) if (piece && piece.kind === 'chess') out.push(piece);
+    for (const piece of ps.allChess?.() ?? []) if (ok(piece)) out.push(piece);
     return out;
   }
 
@@ -732,7 +741,11 @@ const BAND_SKILL_EFFECTS = {
 
   // ---- band_prepfin 苏苏洛 强制休整: 该干员的「休整期结束时」类特质本回合额外触发一次 ----------------------------
   aceffect_band_90: function prepfin(ps, entry, t) {
-    return this.dispatcher.triggerGarrisons(ps, t.piece, 'SERVER_PREP_FIN') > 0;
+    if (!this._hasPrepFinGarrison(ps, t.piece)) return false;
+    const s = stateOf(ps);
+    if (!Array.isArray(s.pending.prepFin)) s.pending.prepFin = [];
+    s.pending.prepFin.push({ uid: t.piece.uid, piece: t.piece });
+    return true;
   },
 
   // ---- band_breakaway Misery 消解空间: 下场战斗首次受伤时击倒，并召唤整备区最右侧干员 ---------------------------

@@ -215,6 +215,17 @@ export class EffectDispatcher {
     return b.layers >= hi ? base + 1 : base;
   }
 
+  // 强制休整跟随被选中的那一份干员。合成后跟到精锐，出售或换成同名干员不转移。
+  prepEndRepeat(ps, piece) {
+    let repeat = 1;
+    for (const mark of ps.bandSkill?.pending?.prepFin ?? []) {
+      let target = mark.piece;
+      while (target?.mergedInto != null) target = ps.find(target.mergedInto)?.piece;
+      if (target?.uid === piece.uid) repeat++;
+    }
+    return repeat;
+  }
+
   /**
    * Dispatch a hook for one player. `ev` is passed to every handler (mutable: onPrice writes ev.price, onSold
    * ev.gain, onBattleStart ev.input, …) and returned.
@@ -347,7 +358,10 @@ export class EffectDispatcher {
         const h = this.registry.get(key);
         if (!h || !this._garrisonHooks(h, g).includes(hook)) continue;
         if (where === 'hand' && g.bbStr && g.bbStr.conditionkey === 'character_target_inboard') continue;
-        const repeat = hook === 'onGain' ? this.investRepeat(ps) : 1;
+        // 在原有位置和事件条件通过后，紧接本人的特质多执行一次。
+        // 复制、代触发和其他干员的特质不重复，仍共用原有的每回合计数。
+        const repeat = hook === 'onGain' ? this.investRepeat(ps)
+          : hook === 'onPrepEnd' && g.eventType === 'SERVER_PREP_FIN' ? this.prepEndRepeat(ps, piece) : 1;
         this._call(ps, key, h, hook, { kind: 'garrison', key, piece, garrisonId: gid, garrison: g, bb: g.bb || {}, bbStr: g.bbStr || {}, where }, ev, repeat);
       }
     };
