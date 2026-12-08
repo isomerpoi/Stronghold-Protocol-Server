@@ -13,7 +13,7 @@
 //   faces      onHit      the holder is hit → a barrier (`shield_atk_scale × source ATK`, `shield_time` s) and the
 //                          attacker is stunned `stun` s                    (S1「一无所有之人」)
 //              onCastable the holder's skill becomes castable → `attack_speed` for `buff_duration`, and the state carries
-//                          `autoCast` for the kit to act on               (S2「意欲呼啸之心」)
+//                          `autoCast` for the skill controller            (S2「意欲呼啸之心」)
 //              onTrigger  the effect is triggered → the source gains `sp` SP and heals one ally in its range
 //                          (`heal_scale × source ATK`)                    (talent 1「夜的哑然」)
 //              reapply    a holder is applied again → onTrigger once, then the marker is consumed
@@ -189,8 +189,7 @@ export function triggerOnHitFace(battle, holder, attacker, source) {
 }
 
 /**
- * The `onCastable` face: the holder's skill is ready → `attack_speed` for `buff_duration` (and the state keeps carrying
- * `autoCast` for the kit). Called by content when it decides the moment has come (the engine has no castable hook yet).
+ * The `onCastable` face grants attack speed and optional automatic opening for the same buff lifetime.
  */
 export function triggerCastable(battle, holder, source) {
   const st = markOf(holder, source);
@@ -203,6 +202,7 @@ export function triggerCastable(battle, holder, source) {
   battle.addBuff(holder, {
     key: p.buffKey ?? TRIGGER_KEYS.aspd,
     mods: { aspd },
+    flags: { autoCast: p.autoCast === true },
     duration: dur,
     source: st.source ?? null,
     visible: true,

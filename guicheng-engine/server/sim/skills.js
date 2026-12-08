@@ -126,7 +126,7 @@ export class SkillRuntime {
     this.triggerHpAtMost = Number.isFinite(+trig.hpAtMost) && +trig.hpAtMost > 0 ? +trig.hpAtMost : 1;
     this.healSkill = s.heal ?? (unit.profile && unit.profile.dmgType === 'heal' && !!unit.profile.heal);
     // the official skill strategies automate the manual 开启: only MANUAL skills wait for the operation cooldown
-    this.manual = String(d.skillType ?? 'MANUAL').toUpperCase() === 'MANUAL';
+    this.baseManual = String(d.skillType ?? 'MANUAL').toUpperCase() === 'MANUAL';
     this.opReadyAt = -Infinity;   // no automatic cast before this battle time (AUTO_OP_COOLDOWN)
     this.nextCastAt = -Infinity;  // instant / charges with no attack of its own: no cast from the tick before (GitHub #298)
     if (this.kind === 'passive') this.baseSpCost = 0;
@@ -460,6 +460,10 @@ export class SkillRuntime {
     }
   }
 
+  // Temporary automatic opening waives only the operator input delay. Buff expiry,
+  // including overlapping sources, restores the original type without changing SP locks.
+  get manual() { return this.baseManual && !this.unit.s.flags.autoCast; }
+
   /** The automatic operations of a MANUAL skill are cooling down (AUTO_OP_COOLDOWN). */
   _opCooling() { return this.manual && this.battle.time < this.opReadyAt - 1e-9; }
 
@@ -539,10 +543,17 @@ export class SkillRuntime {
     return b.injuredAlliesInKeys(keys, u).some((a) => a.hpRatio <= lim);
   }
 
-  _tickRuleSatisfied() {
-    return this._ruleSatisfied(this.rule, this.triggerGrid, this.triggerAllies, this.triggerEnemies)
-      || this.otherRules.some(({ rule, grid, customRangeGrid, allies, enemies }) =>
-        TICK_RULES.has(triggerRule(rule)) && this._ruleSatisfied(triggerRule(rule), grid ?? customRangeGrid, !!allies, !!enemies));
+  // Check the same targets as tick / onAboutToAttack without spending a charge.
+  // Event-only casts (e.g. TAKE_DAMAGE) notify observers through skillStart.
+  hasCastTarget() {
+    if (this.spec.canActivate && !this._call('canActivate')) return false;
+    const rule = this._useSkillArea() ? 'ACTIVE_RANGE' : this.rule;
+    if (TICK_RULES.has(rule) && this._ruleSatisfied(rule, this.triggerGrid, this.triggerAllies, this.triggerEnemies)) return true;
+    if (rule === 'DEFAULT' || this.otherRules.some(r => triggerRule(r.rule) === 'DEFAULT')) {
+      if (this.triggerAllies ? this._allyTriggerSatisfied() : this._defaultCondition()) return true;
+    }
+    return this.otherRules.some(({ rule, grid, customRangeGrid, allies, enemies }) =>
+      TICK_RULES.has(triggerRule(rule)) && this._ruleSatisfied(triggerRule(rule), grid ?? customRangeGrid, !!allies, !!enemies));
   }
 
   _ruleSatisfied(rule, grid, allies, enemies) {
@@ -651,6 +662,7 @@ export class SkillRuntime {
     if (!free && !this.ready) return false;
     const u = this.unit;
     if (!u.alive || !u.deployed) return false;
+    if (this.spec.canActivate && !this._call('canActivate')) return false;
     const recast = this.active && this.isTimed;
     if (recast && (!this.spec.onRecast || reason === 'relay' || !this.spec.onRecast(this._ctx({ reason })))) return false;
     if (!free) {

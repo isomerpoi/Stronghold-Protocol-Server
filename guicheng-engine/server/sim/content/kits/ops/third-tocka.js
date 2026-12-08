@@ -86,6 +86,11 @@ export default {
         && (!inRange || unit.rangeKeySet.has(battle.grid.key(a.tileR, a.tileC))));
     }
 
+    function canMarkSecond(a, unit) {
+      return !a.skill.noSkill && a.skill.kind !== 'passive' && !a.skill.active
+        && !holdsTriggerEffect(a, unit) && !a.findBuff(aspdKey(unit));
+    }
+
     function triggerThird(battle, unit, holder) {
       triggerEffect(battle, holder, 'skillStart', unit);
       consumeTriggerEffect(battle, holder, 'transfer', unit);
@@ -124,10 +129,13 @@ export default {
         // --------------------------------------------------------------------------------------------- S2 意欲呼啸之心
         [S2]: {
           kind: 'instant',
+          // 全场选友方，独立于普攻。没有可标记的干员时保留技力。
+          trigger: { rule: 'SP_FULL', utility: true },
+          canActivate({ battle, unit }) {
+            return others(battle, unit).some(a => canMarkSecond(a, unit));
+          },
           onStart({ battle, unit }) {
-            // 「全场 1 名干员」: the whole field, not her range
-            const all = others(battle, unit).filter(a => !holdsTriggerEffect(a, unit) && !a.findBuff(aspdKey(unit))
-              && !a.skill.noSkill && a.skill.kind !== 'passive' && !a.skill.active).sort(newest);
+            const all = others(battle, unit).filter(a => canMarkSecond(a, unit)).sort(newest);
             for (const a of all.slice(0, s2Targets)) applyTo(battle, unit, a);
           },
         },
@@ -182,19 +190,19 @@ export default {
           if (mark.params.skillId === S3) triggerThird(battle, unit, holder);
           if (mark.params.skillId === S2) readyEffect(holder);
         }, { owner: unit });
+        if (unit.skill.id !== S2) return;
+        battle.on('death', ({ unit: holder }) => {
+          if (triggerEffectOf(holder, unit)?.params.skillId === S2) consumeTriggerEffect(battle, holder, 'leave', unit);
+        }, { owner: unit });
         battle.every(0.2, () => {
-          if (!unit.alive || unit.skill.id !== S2) return;
+          if (!unit.alive) return;
           for (const a of others(battle, unit)) {
+            if (!holdsTriggerEffect(a, unit)) continue;
             const sk = a.skill, flags = a.s.flags;
             if (!sk.ready || sk.active || sk.pending || !a.canAct || flags.silence || flags.noSkill ||
               flags.freeze || flags.sleep || flags.levitate) continue;
-            const marked = holdsTriggerEffect(a, unit);
-            if (!marked && !a.findBuff(aspdKey(unit))) continue;
-            if (sk.triggerAllies && !sk._allyTriggerSatisfied()) continue;
-            if (['SKILL_RANGE','CUSTOM_RANGE','SEARCH','ACTIVE_RANGE','GDGLOW_SKILL_2'].includes(sk.rule)
-              && !sk._tickRuleSatisfied()) continue;
-            if (marked) readyEffect(a);
-            if (sk.manual && !sk.opCooling && a.findBuff(aspdKey(unit))) sk.activate('tocka:autocast');
+            // 只触发增益。实际施放沿用技能自己的选敌、攻击节奏和阻回。
+            if (sk.hasCastTarget()) readyEffect(a);
           }
         }, { owner: unit });
       },
