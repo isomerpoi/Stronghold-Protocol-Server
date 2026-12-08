@@ -1,3 +1,5 @@
+import { PROSTS, prostsEntry, drawProsts } from '../monstrView.js';
+import { EquipmentBody } from '/js/render-guicheng/equipment.js';
 // render/units.js — per-unit views for battle units and prep pieces (DESIGN §9).
 //
 // UnitView = shadow sprite (shadow layer) + body container (depth-sorted unit layer: elite aura, Spine actor or
@@ -65,7 +67,7 @@
 // like a filling progress ring, and its refill was the same white as the 元素值 left. The disc comes from the hudRings
 // atlas, the bars are tinted Texture.WHITE sprites; built on first use and hidden when idle.
 //
-// ItemView renders hand items as a floating icon plate; DeviceView renders battle devices (crates) as 3D boxes
+// ItemView renders loose equipment in its slot; DeviceView renders battle devices (crates) as 3D boxes
 // with an HP bar once damaged.
 //
 // Cost control (low-end devices): a unit whose body is outside the viewport (`ctx.viewport()`, with a margin) is not
@@ -81,15 +83,15 @@
 // screen rect for tooltips and overlays (view.pieceScreenRect). A dragged (lifted) item plate is drawn centred on its
 // ground point, i.e. on the pointer (render/app.js).
 
-import { MoteRing } from '/js/render/motes.js';
-import { UF, ANIM } from '/client-shared/constants.js';
-import { SpineActor } from '/js/render/spine.js';
-import { skillAttackMode } from '/js/render/skillAttack.js';
-import { MANIFOLD, isManifold, manifoldCopyForm, manifoldAttackForm } from '/js/render/manifold.js';
-import { diamondTexture, shadowTexture, fxAtlas, tierChip, statusTexture, itemTexture, hudRings, ringArc, downLabel, HUD_DISC, ELEMENT_RING } from '/js/render/textures.js';
-import { COLORS, TIER_COLORS, ENEMY_FRAME, UNIT, PROJ, statusIconKey, statusIconSuppressed } from '/js/render/style.js';
-import { drawCrate, rowDepthKey, ROW_KEY, deviceBoxOf, DEVICE_BOX } from '/js/render/tiles.js';
-import { startAtkInterval, nextAtkInterval, clampAtkInterval } from '/js/render/attackRate.js';
+import { MoteRing } from '/js/render-guicheng/motes.js';
+import { UF, ANIM, TREASURE_ART } from '/client-shared/constants.js';
+import { SpineActor } from '/js/render-guicheng/spine.js';
+import { skillAttackMode } from '/js/render-guicheng/skillAttack.js';
+import { MANIFOLD, isManifold, manifoldCopyForm, manifoldAttackForm } from '/js/render-guicheng/manifold.js';
+import { diamondTexture, shadowTexture, fxAtlas, tierChip, statusTexture, itemTexture, hudRings, ringArc, downLabel, HUD_DISC, ELEMENT_RING } from '/js/render-guicheng/textures.js';
+import { COLORS, TIER_COLORS, ENEMY_FRAME, UNIT, PROJ, statusIconKey, statusIconSuppressed } from '/js/render-guicheng/style.js';
+import { drawCrate, rowDepthKey, ROW_KEY, deviceBoxOf, DEVICE_BOX } from '/js/render-guicheng/tiles.js';
+import { startAtkInterval, nextAtkInterval, clampAtkInterval } from '/js/render-guicheng/attackRate.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const DIRS = ['UP', 'RIGHT', 'DOWN', 'LEFT'];
@@ -106,6 +108,18 @@ export function unitDir(info) {
 export function enemyModelScale(rec) {
   const k = Number(rec && rec.modelScale);
   return Number.isFinite(k) && k > 0.05 && k < 20 ? k : 1;
+}
+/**
+ * Vertical stretch of an enemy's model on top of `enemyModelScale` (enemies.json `modelScaleY`, the official battle
+ * prefab's `Graphic` scale sy ÷ sx; 1 when absent or unusable). `modelScale` only carries the horizontal product of
+ * Graphic / FaceSwitcher / Spine, so a model whose prefab has a non-uniform scale is drawn too short without this.
+ * Two enemies have one — 帝国炮火先兆者 and 帝国炮火中枢先兆者 at 1.263 (Graphic (0.19, 0.24, 0.24): the official draws
+ * them 26 % taller than their width implies); a sweep of all 242 readable enemy prefabs found no other
+ * (tools/local-extract/enemy_model_offsets.py, docs/research/12 §3.1; PR #211 by @xcdoge).
+ */
+export function enemyModelScaleY(rec) {
+  const k = Number(rec && rec.modelScaleY);
+  return Number.isFinite(k) && k > 0.2 && k < 5 ? k : 1;
 }
 /**
  * Seconds of the death clip of a manifest Spine entry (`anims.die`, else a 'Die' clip, as SpineActor.dieClip; its
@@ -316,6 +330,11 @@ export const WOLF_PIPS = Object.freeze({ size: 0.1, min: 5, max: 9, gap: 2, pad:
  *   clip (`end`) is timed from the 重生's `dur` (the 'telegraph' fx) to end with it, so the second form walks and
  *   attacks on its own clips at once (a view that missed the timing — built mid-重生 — skips the closing clip);
  * - 守墓石像 (forms 'stone' → 'fly'): the statue on Sleep [ASSUMED by name], then the flyer's *_2 clips.
+ * - the 孤岛风云 prisoners (sim content/enemies/archetypes.js prisoner: forms 'warning' → 'liberty'), as their official
+ *   battle prefabs' modes: confined on the manifest's clips (the grey collar light: 普通囚犯 / 老练囚犯 Idle3 … through
+ *   tools/assets/spine.mjs PREFAB_SPINE_ROLES, 强壮囚犯 Idle …, 拳师囚犯 / 重犯 / 传奇重犯 *_grey), mode R — the warning
+ *   before the last confined attack — on the blinking orange set (*2, *_orange), mode L — 【解放】 — on the red set
+ *   (普通囚犯 / 老练囚犯 Idle …, 强壮囚犯 *3, the others *_red); no change clip (the prefab switches the set at once).
  * - the 傀儡师 operators' <替身> (sim professions.js installDollkeeper: form 'doll' from the start of the switch to it
  *   until the switch back starts, GitHub issue #44): the skeletons draw it on their *_B clips (their own slots — the
  *   本体's are hidden). 归溟幽灵鲨: Start_B fades it in (the 1 s switch), Idle_B (it never attacks), Die_B breaks it
@@ -357,9 +376,19 @@ const STATUE = Object.freeze({
   fly: Object.freeze({ change: null, roles: clipSet('Idle_2', 'Move_2', 'Die_2', 'Attack_2') }),
 });
 const JAKILL2 = clipSet('C2_Idle', 'C2_Move', 'C2_Die', 'C2_Attack');
+/** A prisoner's 'warning' (mode R) and 'liberty' (mode L) clip sets: the clip-name suffix of each (see the list above). */
+const prisoner = (warn, free) => Object.freeze({
+  warning: Object.freeze({ change: null, roles: clipSet(`Idle${warn}`, `Move${warn}`, `Die${warn}`, `Attack${warn}`) }),
+  liberty: Object.freeze({ change: null, roles: clipSet(`Idle${free}`, `Move${free}`, `Die${free}`, `Attack${free}`) }),
+});
+const PRISONER = prisoner('2', '');
+const PRISONER_COLOURED = prisoner('_orange', '_red');
 /** A 傀儡师's 替身 roles: idle `idle`, death `die`, attack `attack` (null: none), no skill clip of its own. */
 const dollRoles = (idle, die, attack = null) => Object.freeze({
   idle, deploy: idle, die, attack: attack ? Object.freeze({ begin: null, loop: attack, end: null }) : null, attackDown: null, skill: null,
+});
+const cherryForms = Object.freeze({
+  waste: Object.freeze({ change: null, roles: Object.freeze({ ...dollRoles('Waste', 'Waste'), stun: loop('Waste'), move: null }) }),
 });
 export const FORMS = Object.freeze({
   char_4217_makoto: Object.freeze({
@@ -380,6 +409,15 @@ export const FORMS = Object.freeze({
       roles: clipSet('Doll_Skill_3_P2_Loop', 'Doll_Skill_3_P2_Loop', 'Doll_Skill_3_P2_Die'),
     }),
   }),
+  trap_039_dstnta: Object.freeze({
+    grown: Object.freeze({ change: 'Start_02', roles: Object.freeze({ idle: 'Idle_02', deploy: 'Idle_02', die: 'Die_02' }) }),
+  }),
+  enemy_9024_acsgnt: Object.freeze({
+    giant: Object.freeze({ change: 'B_Change', roles: Object.freeze({ idle: 'A_Idle', deploy: 'A_Idle', move: { loop: 'A_Move' }, attack: { loop: 'A_Attack' }, die: 'A_Die' }) }),
+    snowy: Object.freeze({ change: 'A_Change', roles: Object.freeze({ idle: 'B_Idle', deploy: 'B_Idle', attack: { loop: 'B_Attack' }, skill: { loop: 'B_Skill' }, die: 'B_Die' }) }),
+  }),
+  token_10037_mitm_trshrb: cherryForms,
+  token_10037_mitm_trshrb_breaker_1: cherryForms,
   [MANIFOLD]: Object.freeze({
     Default: Object.freeze({ roles: { ...clipSet('Idle_1', null, 'Stun', 'Attack'), deploy: 'Start', stun: loop('Stun') } }),
     Melee: Object.freeze({ change: 'Change_A', combat: 'A_Combat', roles: { ...clipSet('A_Idle', null, 'Die', 'A_Attack'), deploy: 'A_Start', stun: loop('A_Stun'), attackDown: null } }),
@@ -424,12 +462,30 @@ export const FORMS = Object.freeze({
   enemy_1525_blkswb: rebirth('Revive1', 'Revive2', 'Revive3', withoutSkill(clipSet('B_Idle', 'B_Move', 'B_Die', 'B_Attack'))),
   enemy_1535_wlfmster: rebirth('A_revive_1', 'A_revive_2', 'A_revive_3', clipSet('B_Idle', 'B_Move', 'B_Die', 'B_Attack')),
   enemy_1539_reid: rebirth('Revive_Begin', 'Revive_Loop', 'Revive_End'),
+  // 重生 on the skeleton's own Revive clip (PR #275 by @xcdoge; content/enemies/leaders.js kitUglyThing / kitXi): 巨大的丑东西
+  // — Revive 8.67 s of the 10 s 重生 (its self-destruct 2.17 s in), then the fleeing 大祭司 (Idle_2 / Move_2 / Stun_2;
+  // 不进行攻击) holding its idle while the sim still holds the 重生 (reported as a stun); 自在 — Revive_01 5.33 s for the
+  // 5 s 重生, then the same model, stronger (reborn.atk)
+  enemy_1512_mcmstr: Object.freeze({
+    reborn: Object.freeze({ change: 'Revive', next: 'form2', roles: Object.freeze({ idle: 'Idle_2', deploy: 'Idle_2', move: loop('Idle_2'), stun: loop('Idle_2'), attack: null, skill: null }) }),
+    form2: Object.freeze({ change: null, roles: Object.freeze({ ...clipSet('Idle_2', 'Move_2', 'Die'), stun: loop('Stun_2') }) }),
+  }),
+  enemy_1517_xi: Object.freeze({
+    reborn: Object.freeze({ change: 'Revive_01', next: 'form2', roles: Object.freeze({}) }),
+    form2: Object.freeze({ change: null, roles: Object.freeze({}) }),
+  }),
   enemy_1516_jakill: Object.freeze({
     reborn: Object.freeze({ change: 'C1_Die', roles: JAKILL2 }),
     form2: Object.freeze({ change: null, roles: JAKILL2 }),
   }),
   enemy_1172_dugago: STATUE,
   enemy_1172_dugago_2: STATUE,
+  enemy_1116_liprr: PRISONER,
+  enemy_1116_liprr_2: PRISONER,
+  enemy_1119_vofsd: prisoner('2', '3'),
+  enemy_1118_lidbox_2: PRISONER_COLOURED,
+  enemy_1121_lifbos: PRISONER_COLOURED,
+  enemy_1121_lifbos_2: PRISONER_COLOURED,
 });
 
 /**
@@ -643,9 +699,16 @@ export class UnitView {
     this.fixedFacing = (this.isEnemy && FIXED_FACING[info.defId]) || 0;
     this.hudDx = (this.isEnemy && BOSS_HUD_DX[info.defId]) || 0;
     // enemies: the official prefab's size factor (1 for operators, summons and enemies at the standard size)
-    this.modelK = this.isEnemy ? enemyModelScale(ctx.lookupDef ? ctx.lookupDef(info) : null) : 1;
-    // Direct Spine drawing multiplies by this vertical factor, including operators and summons.
-    this.modelKY = 1;
+    const def = this.isEnemy && ctx.lookupDef ? ctx.lookupDef(info) : null;
+    this.modelK = this.isEnemy ? enemyModelScale(def) : 1;
+    // a fast enemy walks on its model's own Run cycle when it has one (PR #275 by @xcdoge: 猎狗pro, moveSpeed 1.9, Run_Loop
+    // 0.53 s next to Move_Loop 0.80 s; also 深池侦察犬 1.7). [ASSUMED] the threshold: faster than the standard 1
+    this.moveFast = this.isEnemy && Number(def?.stats?.moveSpeed) > 1;
+    // the official's own model quirks (enemies.json, read from its battle prefabs — tools/local-extract/enemy_model_offsets.py,
+    // PR #211): a vertical stretch (its Graphic scale's sy / sx, the two 帝国炮火先兆者 at 1.263) and a mirrored X scale
+    // (the Graphic's sx is negative, so the official draws the authored model flipped: 木制瑞印)
+    this.modelKY = this.isEnemy ? enemyModelScaleY(def) : 1;
+    this.mirrorX = this.isEnemy && !!(def && def.mirrorX);
     this.isToken = info.kind === 'token';
     this.golden = !!info.golden;
     this.tier = clamp(Number(info.tier) || 1, 1, 6);
@@ -657,7 +720,7 @@ export class UnitView {
     /** @type {number|null} */
     this.shadowZTarget = null;
     this.flying = info.motion === 'FLY';
-    this.hover = 0;               // flying: body height above the ground under it
+    this.hover = 0;               // flying: body height above the road / the ground under it
     this.dir = this.isEnemy ? null : unitDir(info);
     // whether the direction is known (UnitInfo / piece `dir`), not just the legacy ±1: battle and scouting views show
     // the ground wedge only then (a derived RIGHT would mislabel an UP / DOWN operator)
@@ -741,7 +804,6 @@ export class UnitView {
     this._pendingDeployElapsed = null;  // elapsed game seconds until a late model can continue Start
     this._landUntil = 0;                 // a prep landing (land) owns the Start clip until then (ms, performance clock)
     this._spineBusy = false;             // a Spine load of this view is in flight
-    this._skinRetryAt = 0; this._skinRetries = 0;
     this._spineTries = 0;                // failed loads since the last model (SPINE_RETRY_MS)
     this._retryAt = 0;                   // when the next retry is due (ms, performance clock; 0 = none)
     this._spineHidden = false;           // the load in flight began while the tab was hidden (SPINE_STUCK_MS)
@@ -818,7 +880,6 @@ export class UnitView {
     this._spineBusy = false;
     this._spineHidden = false;
     this._resolved = null;
-    this._skinRetryAt = 0; this._skinRetries = 0;
     this.entry = null;
     this._retryAt = 0;
     this._stuckAt = 0;
@@ -833,7 +894,8 @@ export class UnitView {
     if (!pic || this.destroyed) return;
     let want = pic.state === 'img' ? 'img' : 'placeholder';
     // still loading: nothing new yet (a replaced picture keeps the old one meanwhile; else the placeholder after a while)
-    if (pic.state === 'wait' && (pic.prev || nowMs() - pic.t0 < PIC_WAIT_MS)) want = null;
+    // A preview slot must be visible and selectable while its portrait and skeleton are loading.
+    if (pic.state === 'wait' && (pic.prev || (!this.lodIdle && nowMs() - pic.t0 < PIC_WAIT_MS))) want = null;
     if (!want || pic.shown === want) return;
     // a drawn picture is cached by its URL too: another picture of the same unit (a cosmetic plugin's) is another diamond
     const key = want === 'img' && pic.url ? `${pic.key}|${pic.url}` : pic.key;
@@ -852,7 +914,8 @@ export class UnitView {
     const id = this.info.spine || this.info.defId;
     // 皮肤 (docs/SKINS.md): `info.skin` is the owner's chosen appearance; sparkineEntry falls back to the operator's own
     // model when the manifest holds no such skin (or no model for it), so a view always resolves something to draw
-    return a && a.spineEntry && id ? a.spineEntry(id, this.info.skin ? { back, skin: this.info.skin } : { back }) || null : null;
+    const entry = a && a.spineEntry && id ? a.spineEntry(id, this.info.skin ? { back, skin: this.info.skin } : { back }) || null : null;
+    return this.info.defId === PROSTS ? prostsEntry(this.info, entry) : entry;
   }
 
   /** @param {boolean} [retry] load again even after a remembered failure (assets.js acquire `{ retry }`) */
@@ -862,9 +925,8 @@ export class UnitView {
     const id = this.info.spine || this.info.defId;
     const back = this._wantsBack();
     const entry = this._modelEntry(back);
-    if (!entry || this.ctx.settings?.quality === 'low' && this.isEnemy && !this.isBoss && this.ctx.crowded?.()) return;
+    if (!entry) return;
     this.entryBack = back;
-    if (this._resolved?.skel !== entry.skel) { this._skinRetryAt = 0; this._skinRetries = 0; }
     this._resolved = entry; // what the manifest named (the model drawn may be its `fallback`)
     this._acquireSpine(entry, id, retry);
   }
@@ -898,9 +960,6 @@ export class UnitView {
     const moved = !!want && !!this._resolved && want.skel !== this._resolved.skel
       && !(want.local && want.fallback && want.fallback.skel === this._resolved.skel);
     if (this.actor) {
-      if (this.info.skin && want && this._actorEntry?.skel !== want.skel && !this._spineBusy) {
-        this._skinRetryAt = 0; this._skinRetries = 0; this._loadSpine(true); return;
-      }
       if (moved) { this._retryAt = 0; this._loadSpine(true); }
       return;
     }
@@ -915,15 +974,6 @@ export class UnitView {
    * assets.js spineEntry: DESIGN §13) when it names one; otherwise the view keeps its fallback diamond and — while no
    * model is shown — loads again after SPINE_RETRY_MS (a timed-out or failed download used to stay a diamond for good).
    */
-  _scheduleSkinRetry() {
-    if (!this.info.skin || this.destroyed || this._skinRetryAt || this._skinRetries >= SPINE_RETRY_MS.length) return;
-    this._skinRetryAt = nowMs() + SPINE_RETRY_MS[this._skinRetries++];
-  }
-  _retrySkinModel() {
-    if (!this._skinRetryAt || nowMs() < this._skinRetryAt || this._spineBusy || this.destroyed) return;
-    this._skinRetryAt = 0;
-    if (this.info.skin && this._actorEntry?.skel !== this._resolved?.skel) this._loadSpine(true);
-  }
   _acquireSpine(entry, id, retry = false) {
     const a = this.ctx.assets;
     this.entry = entry;
@@ -936,8 +986,6 @@ export class UnitView {
       if (this.destroyed || req !== this._spineReq) { this._releaseEntry(entry); return; }
       this._spineTries = 0;
       this._retryAt = 0;
-      if (this.info.skin && this._resolved?.skel !== entry.skel) this._scheduleSkinRetry();
-      else { this._skinRetryAt = 0; this._skinRetries = 0; }
       let actor = null;
       try {
         actor = new SpineActor(data, entry);
@@ -1009,11 +1057,7 @@ export class UnitView {
       if (req === this._spineReq) { this._spineBusy = false; this._stuckAt = 0; }
       this._releaseEntry(entry);
       if (this.destroyed || req !== this._spineReq) return;
-      if (entry.fallback) {
-        // Keep the currently displayed default model while retrying a cold-cache skin.
-        if (this.info.skin && this._actorEntry?.skel === entry.fallback.skel) { this._scheduleSkinRetry(); return; }
-        this._acquireSpine(entry.fallback, id, retry); return;
-      }
+      if (entry.fallback) { this._acquireSpine(entry.fallback, id, retry); return; }
       // keep the fallback diamond (or the model already shown: a failed Front ⇄ Back swap) — and try again later
       if (!this.actor && this._spineTries < SPINE_RETRY_MS.length) this._retryAt = nowMs() + SPINE_RETRY_MS[this._spineTries++];
     });
@@ -1022,6 +1066,10 @@ export class UnitView {
   _formSpec() {
     const form = this.form || (isManifold(this.info) ? 'Default' : null);
     const f = form ? FORMS[this.info.spine || this.info.defId]?.[form] || null : null;
+    // Both Back skeletons include Orpheus' S1 idle but omit its S3/P2 loop.
+    if (form === 'doll3p2' && f && this.actor && !this.actor.has(f.roles.idle)) {
+      return { ...f, roles: { ...f.roles, idle: 'Doll_Skill_1_Idle', deploy: 'Doll_Skill_1_Idle', move: loop('Doll_Skill_1_Idle') } };
+    }
     if (f?.combat && this._manifoldCombat) return { ...f, roles: { ...f.roles, attack: loop(f.combat), skill: { ...f.roles.skill, loop: f.combat } } };
     return f;
   }
@@ -1066,6 +1114,7 @@ export class UnitView {
     // an fx handed out late (render/app.js: a stall, a hidden tab) skips a change clip that would already have ended
     const late = fx && Number(fx.late) > 0 ? Number(fx.late) : 0;
     const change = f && f.change && !(late > 0 && late >= (this.actor.dur?.(f.change) ?? Infinity)) ? f.change : null;
+    // Only the actual P2 event starts this two-part change. A reconnect picks up the current pose.
     if (k === 'doll3p1' && !prev && !late && this.actor.has('SwitchOut') && this.actor.has(f.change)) {
       this.actor.setForm(f.roles, 'SwitchOut', { clip: f.change, in: this.actor.dur('SwitchOut') + this.actor.dur(f.change), roles: f.roles });
       return;
@@ -1178,6 +1227,9 @@ export class UnitView {
     const gz = this.isEnemy ? 0 : floor;
     if (this.zTarget == null) this.z = gz;
     this.zTarget = gz;
+    this.shadowZTarget = this.isEnemy && this.flying ? floor : null;
+    if (this.shadowZTarget == null) this.shadowZ = null;
+    else if (this.shadowZ == null) this.shadowZ = this.z;
     if (s.maxHp > 0) this.maxHp = s.maxHp;
     const hp = clamp(s.hp, 0, this.maxHp);
     if (hp < this.hp - 0.5 && this.isBoss) this.shake = 0.25;
@@ -1463,7 +1515,6 @@ export class UnitView {
   /** An attack was made (b.ev 'atk'). `target` = view or null. */
   onAttack(target, now, kind) {
     if (!this.alive) return;
-    this.lastTargetId = target?.id ?? null;
     this._attackForm(kind);
     this._pendingDeployElapsed = null;
     // a one-off cast (PROJ[kind].once: 暴鸰's bomb drop) is no attack rhythm: its clip plays once at its own speed
@@ -1527,11 +1578,6 @@ export class UnitView {
     this.atkKnown = true;      // the sim is authoritative from here on (the gaps measured later only smooth into it)
     if (this.actor) this.actor.interval = this.atkInterval;
     if (this.imp) this.imp.dirty = true;
-  }
-
-  finishAttack() {
-    this.lastTargetId = null;
-    if (this.actor?.finishAttack) this.actor.finishAttack();
   }
 
   /**
@@ -1807,7 +1853,6 @@ export class UnitView {
     // the model for the state the frame's events and snapshot left (Front ⇄ Back when it went down / stood up: die, revive)
     if (this._modelDirty) { this._modelDirty = false; this._syncModel(); }
     // a failed / timed-out model load is tried again once its wait is over (SPINE_RETRY_MS; frames only: never hidden)
-    this._retrySkinModel();
     if (this._retryAt && nowMs() >= this._retryAt) { this._retryAt = 0; if (!this.actor && !this._spineBusy) this._loadSpine(true); }
     // a load begun in a hidden tab and still in flight SPINE_STUCK_MS after it came back: started again (GitHub #68)
     if (this._stuckAt && nowMs() >= this._stuckAt) {
@@ -1830,9 +1875,8 @@ export class UnitView {
     this.placed = true;
     const s = p.s;
     // fades
-    // below 0: still waiting for its arrival (the 联防 beam-in, render/app.js queueBeam) — hidden until then
     if (this.fadeIn < 1) this.fadeIn = Math.min(1, this.fadeIn + dt * 4);
-    let alpha = Math.max(0, this.fadeIn);
+    let alpha = this.fadeIn;
     if (this.down) {
       // knocked down: the Die clip ends and holds its last frame (the actor keeps its clock), no fade
       this.dieT += dt;
@@ -1862,9 +1906,11 @@ export class UnitView {
     if (this._cull(bx, by, s, dt)) return;
     const flip = this.modelFlip();
 
-    // shadow (on a raised top it is drawn with that block row, else in the shadow layer under everything)
-    placeOnGround(this.ctx, this.shadow, this.ctx.layers.shadow, this.y, this.z);
-    const sh = cam.project(this.x, this.y, this.z, SH_P);
+    // shadow (on a raised top it is drawn with that block row, else in the shadow layer under everything); an enemy
+    // flyer's lies on the tile under it while its body hovers from the road (shadowZ, GitHub #277)
+    const shz = this.shadowZ ?? this.z;
+    placeOnGround(this.ctx, this.shadow, this.ctx.layers.shadow, this.y, shz);
+    const sh = cam.project(this.x, this.y, shz, SH_P);
     this.shadow.position.set(sh.x, sh.y);
     const shw = s * (this.isBoss ? 1.6 : 0.95) / this.shadow.texture.width;
     this.shadow.scale.set(shw, shw * (this.shadow.texture === shadowTexture() ? 1 : 1.05));
@@ -1924,14 +1970,12 @@ export class UnitView {
     }
     if (!spineShown || carltonPicture) this._ensurePicture();
     if (!spineShown || this.swapT < 1 || carltonPicture) {
-      this.fallback.visible = true;
       const size = s * UNIT.diamond * (this.isBoss ? 1.5 : 1);
       const bob = this.alive ? Math.sin(t * 2.4 + this.bob) * s * 0.03 : 0;
       this.fallback.scale.set(size / 160);
       this.fallback.position.set(0, -s * 0.08 + bob);
       this.fallback.tint = this.down ? DOWN_LOOK.tint : this.flash > 0 ? mixTint(0xffffff, 0xff8a80, this.flash) : (this.flags & UF.FROZEN ? 0x9fd4ff : 0xffffff);
       if (!this.alive) this.fallback.alpha = Math.max(0, this.fallback.alpha);
-      else if (!spineShown) this.fallback.alpha = 1;
     }
     this.flash = Math.max(0, this.flash - dt * 6);
 
@@ -1975,13 +2019,16 @@ export class UnitView {
     const headTiles = this._headTiles = headTilesForUnit({
       isEnemy: this.isEnemy, isBoss: this.isBoss, spineShown,
       bounds: actor && actor.entry ? actor.entry.bounds : null,
-      // local: the head height never followed modelKY (the Y-scale only reshapes the model)
-      modelK: this.modelK, modelKY: 1,
+      modelK: this.modelK, modelKY: this.modelKY,
     });
     this.screen.top = by - headTiles * s;
     // the boss HUD `hudDx` tiles beside the model, where the official prefab puts it (BOSS_HUD_DX)
     const hx = this.hudDx ? cam.project(this.x + this.hudDx, this.y, this.z + this.hover + this.lift, HUD_P).x : bx;
     this._updateHud(dt, s, hx, by - headTiles * s, alpha, t);
+    if (this.info.defId === PROSTS) {
+      this.prostsTime = (this.prostsTime || 0) + dt * (this.ctx.animRate?.() ?? 1);
+      drawProsts(this, this.prostsTime);
+    }
   }
 
   /**
@@ -2008,13 +2055,13 @@ export class UnitView {
 
   _updateHud(dt, s, x, y, alpha, t) {
     const prep = this.prep;
-    const showBars = !prep && this.alive && this.info.kind !== 'item' && this.info.defId !== 'enemy_9038_achest';
+    const showBars = !prep && this.alive && this.info.kind !== 'item' && this.info.defId !== 'enemy_9038_achest' && this.info.spine !== TREASURE_ART;
     const damaged = this.hp < this.maxHp - 0.5;
     const showHp = showBars && (!this.isEnemy || damaged || this.isBoss) && !NO_HP_BAR.has(this.info.defId);
     const bw = clamp(s * (this.isBoss ? UNIT.bossBarWidth : UNIT.barWidth), 24, this.isBoss ? 260 : 96);
     const bh = clamp(s * (this.isBoss ? 0.12 : 0.075), 3, this.isBoss ? 12 : 7);
     // a knocked-down operator's HUD is its redeploy ring alone, drawn at full strength over the greyed model
-    this.hud.alpha = this.down ? Math.max(0, this.fadeIn) : this.dying > 0 ? 0 : alpha;
+    this.hud.alpha = this.down ? this.fadeIn : this.dying > 0 ? 0 : alpha;
     let sx = this.shake > 0 ? Math.sin(t * 90) * this.shake * 10 : 0;
     this.shake = Math.max(0, this.shake - dt);
     const x0 = x - bw / 2 + sx;
@@ -2473,6 +2520,18 @@ export class UnitView {
   _updateImpostor(sc, flip, tint, animDt, interval, held = false) {
     const P = this.P;
     const atlas = this.ctx.impostors || null;
+    const contextId = this.ctx.renderer.CONTEXT_UID;
+    if (this.imp?.slot?.box.drawFailed) this._failedImpostorContext = this.imp.contextId;
+    // A failed offscreen pass must leave the original skeleton drawable.
+    if (this._failedImpostorContext != null && this._failedImpostorContext === contextId) {
+      if (this.imp) this._leaveImpostor();
+      this._drawDirect(sc, flip, tint, animDt, held);
+      return;
+    }
+    if (this._directUntil > (this.ctx.frameNo?.() ?? 0)) {
+      this._drawDirect(sc, flip, tint, animDt, held);
+      return;
+    }
     if (!this.imp) {
       const sprite = new P.Sprite(P.Texture.EMPTY);
       if (this.actor.spine.parent) this.actor.spine.parent.removeChild(this.actor.spine);
@@ -2496,6 +2555,14 @@ export class UnitView {
     const turn = this.ctx.impostorSlot ? this.ctx.impostorSlot() : imp.phase;
     const rescale = Math.abs(sc - imp.sc) > imp.sc * 0.12;
     // a held pose (SpineActor.poseHeld) keeps the image its slot already shows; only its clock moves on
+    // A restored WebGL context has fresh, empty render textures even for a held pose.
+    if (imp.contextId !== contextId) {
+      imp.contextId = contextId;
+      imp.dirty = true;
+    }
+    const base = imp.slot?.page.rt.baseTexture ?? imp.rt?.baseTexture;
+    const lastBacking = imp.slot ? imp.slot.box.backing : imp.backing;
+    if (lastBacking && base?._glTextures?.[contextId] !== lastBacking) imp.dirty = true;
     const still = held && !imp.dirty && !rescale;
     if (still) { this.actor.clock += imp.acc; imp.acc = 0; }
     const due = !still && (imp.dirty || interval <= 1 || (frame + turn) % interval === 0 || frame - imp.last >= 2 * interval || rescale);
@@ -2510,7 +2577,13 @@ export class UnitView {
         this._drawDirect(sc, flip, tint, 0, held, true);
         return;
       }
-      this._renderImpostor(sc, atlas);
+      if (this._renderImpostor(sc, atlas) === false) {
+        // A full atlas is a memory limit. Keep this actor on screen without allocating another framebuffer.
+        this._directUntil = this.ctx.frameNo ? frame + 60 + (imp.phase % 16) : 0;
+        this._leaveImpostor();
+        this._drawDirect(sc, flip, tint, 0, held, true);
+        return;
+      }
     }
     const k = imp.sc > 0 ? sc / imp.sc : 1;
     imp.sprite.scale.set(k * flip, k);
@@ -2520,12 +2593,13 @@ export class UnitView {
 
   _renderImpostor(sc, atlas) {
     const P = this.P, R = this.ctx.renderer, imp = this.imp;
+    const yK = this.modelKY; // the vertical stretch is baked into the impostor (the flip is the sprite's)
     const box = this._impBox();
-    const w = Math.max(8, Math.ceil(box.w * sc)), h = Math.max(8, Math.ceil(box.h * sc));
+    const w = Math.max(8, Math.ceil(box.w * sc)), h = Math.max(8, Math.ceil(box.h * sc * yK));
     const sp = this.actor.spine;
     sp.alpha = 1;
     if (this._tint !== 0xffffff) { this._tint = 0xffffff; sp.tint = 0xffffff; }
-    const ox = -box.x0 * sc, oy = -box.y0 * sc;
+    const ox = -box.x0 * sc, oy = -box.y0 * sc * yK;
     if (atlas) {
       let slot = imp.slot;
       const clip = !!(this.actor.clipped && this.actor.clipOn);
@@ -2535,14 +2609,15 @@ export class UnitView {
         if (slot && imp.rt) { imp.rt.destroy(true); imp.rt = null; }
       }
       if (slot) {
-        atlas.draw(slot, sp, { a: sc, d: sc, tx: ox, ty: oy });
+        atlas.draw(slot, sp, { a: sc, d: sc * yK, tx: ox, ty: oy });
         if (imp.sprite.texture !== slot.tex) imp.sprite.texture = slot.tex;
         imp.sprite.anchor.set(ox / slot.w, oy / slot.h);
         imp.sc = sc;
         return;
       }
+      return false;
     }
-    // private render target (no atlas / atlas full)
+    // private render target (renderer without a shared atlas)
     let rt = imp.rt;
     if (!rt || w > rt.width || h > rt.height || w < rt.width * 0.6 || h < rt.height * 0.6) {
       if (rt) rt.destroy(true);
@@ -2554,8 +2629,9 @@ export class UnitView {
     sp.scale.set(1, 1);
     sp.visible = true;
     const m = this._m || (this._m = new P.Matrix());
-    m.set(sc, 0, 0, sc, ox, oy);
-    try { R.render(sp, { renderTexture: rt, clear: true, transform: m }); } catch { /* lost context etc. */ }
+    m.set(sc, 0, 0, sc * yK, ox, oy);
+    try { R.render(sp, { renderTexture: rt, clear: true, transform: m }); } catch { this._failedImpostorContext = imp.contextId; }
+    imp.backing = rt.baseTexture?._glTextures?.[this.ctx.renderer.CONTEXT_UID];
     if (parent === atlas?.parked) sp.visible = false;
     imp.sprite.anchor.set(ox / rt.width, oy / rt.height);
     imp.sc = sc;
@@ -2665,7 +2741,7 @@ function defaultInterval(ctx, info) {
 // =============================================================================================================
 
 /**
- * Hand item: icon plate floating above its slot. While dragged (`lift` > 0) the plate is centred on its ground point —
+ * Hand item: native equipment model standing in its slot, with an icon fallback. While dragged (`lift` > 0) the plate is centred on its ground point —
  * the pointer (render/app.js moveDragVisual); it drops on (and equips the unit on) the tile under the pointer.
  */
 export class ItemView {
@@ -2676,7 +2752,6 @@ export class ItemView {
     this.id = info.id; this.uid = info.uid ?? null;
     this.x = info.x || 0; this.y = info.y || 0; this.z = 0;
     this.alive = true; this.remove = false; this.lift = 0; this.dimmed = false;
-    this.bob = Math.random() * 6;
     this.screen = { x: 0, y: 0, s: 1, top: 0 };
     this.placed = false;
     this.shadow = new P.Sprite(ctx.shadowTex || shadowTexture());
@@ -2689,6 +2764,7 @@ export class ItemView {
     this.root.addChild(this.plate);
     this.info.icon = null;
     this.setIcon(info.icon);
+    this.equipment = new EquipmentBody(ctx, this.root, info);
     this.hud = null;
   }
   /** Show the item's icon (an URL; the plain plate until it loads) — again when the asset manifest named it late. */
@@ -2707,19 +2783,22 @@ export class ItemView {
   sync(s) { this.x = s.x; this.y = s.y; }
   update(dt, cam, t) {
     const lifted = this.lift > 0;
-    const p = cam.project(this.x, this.y, lifted ? this.z : this.z + this.lift + 0.12 + Math.sin(t * 2 + this.bob) * 0.03, this.screen);
+    const p = cam.project(this.x, this.y, this.z + this.lift, this.screen);
     this.placed = true;
     this.root.position.set(p.x, p.y);
     this.root.zIndex = unitDepthKey(cam, this.x, this.y, this.lift);
     const size = p.s * 0.62;
+    this.equipment.update(dt, size, lifted);
+    this.plate.visible = !this.equipment.body;
     this.plate.scale.set(size / 128);
     this.plate.anchor.set(0.5, lifted ? 0.5 : 1);
     this.root.alpha = this.dimmed ? 0.35 : 1;
     placeOnGround(this.ctx, this.shadow, this.ctx.layers.shadow, this.y, this.z);
     const sh = cam.project(this.x, this.y, this.z, SH_P);
     this.shadow.position.set(sh.x, sh.y);
-    this.shadow.scale.set((p.s * 0.55) / this.shadow.texture.width);
-    this.shadow.alpha = 0.35;
+    const footprint = sh.s * (.22 + .29 * this.equipment.widthRatio);
+    this.shadow.scale.set(footprint / this.shadow.texture.width);
+    this.shadow.alpha = (lifted ? .21 : .35) * this.root.alpha;
     this.screen.top = lifted ? p.y - size / 2 : p.y - size;
   }
   /** Canvas-space bounds (CSS px) of the plate (centred on the pointer while dragged). */
@@ -2728,7 +2807,7 @@ export class ItemView {
     return { x: this.screen.x - w / 2, y: this.lift > 0 ? this.screen.y - w / 2 : this.screen.y - w, width: w, height: w };
   }
   setHover() {}
-  destroy() { if (this.destroyed) return; this.destroyed = true; this.shadow.destroy(); this.root.destroy({ children: true }); }
+  destroy() { if (this.destroyed) return; this.destroyed = true; this.equipment.destroy(); this.shadow.destroy(); this.root.destroy({ children: true }); }
 }
 
 // =============================================================================================================
@@ -2762,7 +2841,13 @@ export class DeviceView {
     this.hud = new P.Container();
     ctx.layers.bars.addChild(this.hud);
     this.hpBg = bar(P, this.hud, COLORS.hpBack, 0.85);
-    this.hpFill = bar(P, this.hud, this.turret ? COLORS.hpAlly : 0xe0b877);
+    this.cannon = info.defId === 'trap_196_cnnon';
+    this.hpFill = bar(P, this.hud, this.cannon ? COLORS.hpEnemy : this.turret ? COLORS.hpAlly : 0xe0b877);
+    if (this.cannon) {
+      this.sp = 0; this.spMax = 0;
+      this.spBg = bar(P, this.hud, COLORS.hpBack, 0.9);
+      this.spFill = bar(P, this.hud, COLORS.sp);
+    }
     this.camVersion = -1;
   }
   sync(s) {
@@ -2770,6 +2855,12 @@ export class DeviceView {
     this.x = s.x; this.y = s.y; this.z = groundZ(this.ctx, s.x, s.y);
     if (s.maxHp > 0) this.maxHp = s.maxHp;
     this.hp = clamp(s.hp, 0, this.maxHp); this.flags = s.flags | 0;
+    if (this.cannon) {
+      this.spMax = Math.max(0, s.spMax || 0);
+      this.sp = clamp(s.sp || 0, 0, this.spMax);
+      // Joining or seeking past the death event must also remove the model.
+      if (s.hp <= 0 || s.anim === ANIM.DIE) this.die();
+    }
   }
   setWorld(x, y, z = 0) { this.x = x; this.y = y; this.z = z; }
   onAttack(target) {
@@ -2814,12 +2905,22 @@ export class DeviceView {
     g.alpha = k;
     const p = cam.project(this.x, this.y, this.z + spec.height + 0.35, this.screen);
     this.placed = true;
-    const show = this.alive && this.hp < this.maxHp - 0.5;
+    const show = this.alive && (this.cannon || this.hp < this.maxHp - 0.5);
     this.hud.visible = show;
     if (show) {
       const bw = clamp(p.s * 0.7, 24, 90), bh = clamp(p.s * 0.06, 3, 6);
       this.hpBg.position.set(p.x - bw / 2 - 1, p.y); this.hpBg.width = bw + 2; this.hpBg.height = bh + 2;
       this.hpFill.position.set(p.x - bw / 2, p.y); this.hpFill.width = bw * clamp(this.hp / this.maxHp, 0, 1); this.hpFill.height = bh;
+      if (this.cannon) {
+        const sh = Math.max(2, bh * 0.65), y = p.y + (bh + sh) / 2 + 2;
+        this.spBg.visible = this.spMax > 0;
+        this.spFill.visible = this.spMax > 0 && this.sp > 0;
+        this.spBg.position.set(p.x - bw / 2 - 1, y);
+        this.spBg.width = bw + 2; this.spBg.height = sh + 2;
+        this.spFill.position.set(p.x - bw / 2, y);
+        this.spFill.width = bw * (this.spMax ? this.sp / this.spMax : 0);
+        this.spFill.height = sh;
+      }
     }
     this.screen.top = p.y;
   }

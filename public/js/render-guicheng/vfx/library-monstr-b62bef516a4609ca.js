@@ -1,4 +1,3 @@
-import { IDLE as MONSTR_IDLE, ORBIT as MONSTR_ORBIT, monstrPrefab } from '../../monstrHeal.js';
 import { registerRecoveredTextures, repairMaterialReferences, recoveredTextureInfo } from "/js/selectionFx/materialRefs-particle-529d0c9a5603bf.js";
 import { withMorphGroups, withMorphIndex, morphSamplers } from '/sim/morphs-fx-8c99e36ea66e5448/catalog.js';
 import { decodePackedTexture, includeSelectionFx, selectedDescriptor, visuals, textures as selectionTextures } from '/js/selectionFx/catalog-installed-38907973e7c3de.js';
@@ -180,7 +179,7 @@ export class FxLibrary {
     return isObj(e) && typeof e.path === 'string' ? e.path : null;
   }
 
-  has(key) { if (key === MONSTR_ORBIT) return this.has(MONSTR_IDLE); const lk = String(key || '').toLowerCase(); return this.pluginFx?.descriptors.has(lk) || !!this.url('fx/prefabs', lk) || !!this.skinCatalog?.prefabOwner?.[lk]; }
+  has(key) { if (key === 'token_monstr_prosts_idle') return false; const lk = String(key || '').toLowerCase(); return this.pluginFx?.descriptors.has(lk) || !!this.url('fx/prefabs', lk) || !!this.skinCatalog?.prefabOwner?.[lk]; }
 
   async _json(url) {
     if (!url || !this.fetch) return null;
@@ -255,7 +254,10 @@ export class FxLibrary {
     const k = String(key || '').toLowerCase();
     const revision = this.pluginRevision || 0;
     if (this.defs.has(k)) return this.defs.get(k);
-    const desc = monstrPrefab(k, await this.descriptor(k === MONSTR_ORBIT ? MONSTR_IDLE : k));
+    // UnitView draws both reconstructions. The original idle emits unprojected
+    // shards several tiles away and would also run on the S3 return marker.
+    if (k === 'token_monstr_prosts_idle') return null;
+    const desc = await this.descriptor(k);
     if (k.startsWith('plugin:') && revision !== (this.pluginRevision || 0)) return null;
     if (this.defs.has(k)) return this.defs.get(k);
     if (!desc) { this.defs.set(k, null); return null; }

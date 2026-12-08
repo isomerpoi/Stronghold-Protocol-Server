@@ -1,3 +1,4 @@
+import { PROSTS } from '../monstrView.js';
 import { chenDragons } from '/js/render-guicheng/vfx/chenDragon-65cdee12e4959c37.js';
 import { SakikoNotes } from '/js/selectionFx/talentNotes-particle-b910bd459f59f0.js';
 import { NativePackPlayer } from '/js/selectionFx/player-particle-c1b83dbcdbba87-switch-b9a7ac71cd47a95e.js';
@@ -1327,6 +1328,7 @@ export async function createFieldView(host, options = {}) {
       const key = 'p:' + e.uid;
       e.key = key;
       const info = pieceInfo(e.piece, e.area);
+      if (info.defId === PROSTS) info.skin = list.find(p => p.uid === e.piece.ownerUid)?.piece.skin || null;
       // (the model is part of it: a piece whose body changes — a merge, an own 补位 / 自选 setting arriving — is rebuilt)
       // 皮肤 (docs/SKINS.md): the appearance belongs to the model too — a view already up keeps the model its info named
       // when it was built (render/units.js `_modelEntry` reads it once) — so a changed skin rebuilds the piece. It is
@@ -2148,6 +2150,9 @@ export async function createFieldView(host, options = {}) {
     // Keep the received choice intact across settings changes. A running battle's metadata may predate room.skins;
     // [ASSUMED] the latest public choice wins for operator bodies (including stand-ins / DIY), purely in this view.
     let skin = info.sourceSkin === undefined ? info.skin : info.sourceSkin;
+    if (info.defId === PROSTS && playerSkins.has(info.ownerId)) {
+      skin = playerSkins.get(info.ownerId).char_4179_monstr || null;
+    }
     if (info.kind === 'op' && playerSkins.has(info.ownerId)) {
       skin = playerSkins.get(info.ownerId)[info.diy?.charId || info.spine] || null;
     }

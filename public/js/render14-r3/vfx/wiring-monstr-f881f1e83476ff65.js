@@ -1,4 +1,4 @@
-import { MonstrRings } from '../../monstrHeal.js';
+import { MonstrRings } from '../../monstrView.js';
 const restoredFx=(()=>{
 // Battle time drives travel, pulse and cleanup, including pause and double speed.
 const extraKeys = {
@@ -1670,7 +1670,7 @@ export class FxWiring {
    */
   simFx(kind, x, y, extra) {
     if (kind === 'monstrHeal') {
-      this.monstrRings.heal(this, extra?.target, Number(extra?.dur) || 2);
+      this.monstrRings.heal(this, extra?.target, Number(extra?.dur) || 2, extra?.source);
       return true;
     }
     if (!this.idx) return false;

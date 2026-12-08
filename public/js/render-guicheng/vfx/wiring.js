@@ -1,4 +1,4 @@
-import { MonstrRings } from '../../monstrHeal.js';
+import { MonstrRings } from '../../monstrView.js';
 import { appearanceFor, effectKey, unitWithMounts } from '/js/render-guicheng/vfx/skinEffects.js';
 // render/vfx/wiring.js — the battle's events → official effects, generated from index.json (DESIGN §33.12): every
 // unit's normal attack (its mode `Default`, or the mode its skill switches to while the skill is on — the skill plan's
@@ -1540,7 +1540,7 @@ export class FxWiring {
    */
   simFx(kind, x, y, extra) {
     if (kind === 'monstrHeal') {
-      this.monstrRings.heal(this, extra?.target, Number(extra?.dur) || 2);
+      this.monstrRings.heal(this, extra?.target, Number(extra?.dur) || 2, extra?.source);
       return true;
     }
     if (!this.idx) return false;

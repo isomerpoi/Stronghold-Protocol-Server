@@ -1,3 +1,4 @@
+import { PROSTS, prostsEntry, drawProsts } from '../monstrView.js';
 // render/units.js — per-unit views for battle units and prep pieces (DESIGN §9).
 //
 // UnitView = shadow sprite (shadow layer) + body container (depth-sorted unit layer: elite aura, Spine actor or
@@ -859,7 +860,8 @@ export class UnitView {
     const id = this.info.spine || this.info.defId;
     // 皮肤 (docs/SKINS.md): `info.skin` is the owner's chosen appearance; sparkineEntry falls back to the operator's own
     // model when the manifest holds no such skin (or no model for it), so a view always resolves something to draw
-    return a && a.spineEntry && id ? a.spineEntry(id, this.info.skin ? { back, skin: this.info.skin } : { back }) || null : null;
+    const entry = a && a.spineEntry && id ? a.spineEntry(id, this.info.skin ? { back, skin: this.info.skin } : { back }) || null : null;
+    return this.info.defId === PROSTS ? prostsEntry(this.info, entry) : entry;
   }
 
   /** @param {boolean} [retry] load again even after a remembered failure (assets.js acquire `{ retry }`) */
@@ -1989,6 +1991,10 @@ export class UnitView {
     // the boss HUD `hudDx` tiles beside the model, where the official prefab puts it (BOSS_HUD_DX)
     const hx = this.hudDx ? cam.project(this.x + this.hudDx, this.y, this.z + this.hover + this.lift, HUD_P).x : bx;
     this._updateHud(dt, s, hx, by - headTiles * s, alpha, t);
+    if (this.info.defId === PROSTS) {
+      this.prostsTime = (this.prostsTime || 0) + dt * (this.ctx.animRate?.() ?? 1);
+      drawProsts(this, this.prostsTime);
+    }
   }
 
   /**

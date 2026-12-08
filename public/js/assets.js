@@ -764,7 +764,7 @@ export async function loadSpineData(entry, opts) {
         return response.text();
       }),
       Promise.all(spinePages(entry).map(async (url) => {
-        const name = decodeURIComponent(new URL(url, entry.skel).pathname.split('/').pop());
+        const name = decodeURIComponent(new URL(url, new URL(entry.skel, import.meta.url)).pathname.split('/').pop());
         const page = preloaded && isGuichengAsset(url) && typeof createImageBitmap === 'function'
           ? { src: url, loadParser: GUICHENG_SPINE_PARSER } : url;
         const texture = await PIXI.Assets.loader.load(page);

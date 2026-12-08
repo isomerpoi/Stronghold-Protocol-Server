@@ -89,6 +89,8 @@ npm start
 
 ### 自行配置资源
 
+Mon3tr 的重构体和三技能原格晶体使用独立素材，放在 `public/js/monstr-art/`。原皮骨骼使用 `base.skel`、`base.atlas`、`base.png`，锋锐使用 `skin.skel`、`skin.atlas`、`skin.png`。两份 atlas 内的图片名也要对应修改。旋转晶体使用原尺寸的 `monstr_crystal.png` 和 `char_monstr_skin_01_05.png`。缺少序列图时会显示简化晶体。
+
 - 有权使用的资源请按客户端请求的相对路径放入 `public/`。例如请求 `/assets/…` 的文件对应 `public/assets/…`，主题资源对应 `public/ui-art-20261112-r1/`，字体对应 `public/fonts/`。浏览器开发者工具的网络面板可以查看缺少哪些文件。
 - `data/assets.json` 和 `data/skins.json` 是资源索引。额外本地资源可配合 `data/local-assets.json`、`data/local-fx.json` 使用。三套规程可加载 `data/local-regulation-art.json` 中的 `assets`、`local`、`skins`，以及 `data/local-regulation-fx.json`。部分特效贴图另从 `data/local-recovered-textures.json` 读取。
 - 保留了上游基础素材工具，可运行 `node tools/fetch-assets.mjs --help` 查看参数。该工具依赖外部数据源，会重建基础索引。建议在单独副本运行，核对后再合并，社区新增素材需单独准备。

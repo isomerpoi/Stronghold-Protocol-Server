@@ -27,6 +27,9 @@ const r1 = (v) => Math.round(v * 10) / 10;
 /** Static per-unit info sent on spawn / in m.field. */
 export function unitInfo(u) {
   const d = u.def || {};
+  // Reconstruction and S3's return point share a token id. Carry the distinction
+  // on spawn and reconnect, including the summoner's selected appearance.
+  const prosts = u.defId === 'token_10050_monstr_prosts';
   const interval = u.s?.interval;
   const atkInterval = Number.isFinite(interval) && interval > 0 ? Math.round(interval * 1000) / 1000 : undefined;
   // Seed from the first published value, before a later buff can change the interval.
@@ -48,7 +51,7 @@ export function unitInfo(u) {
     // 皮肤 (docs/SKINS.md): the owning player's chosen skinId. `undefined` (not null) on purpose — JSON.stringify drops
     // it, so an install with no skins produces the exact same wire format as before and the §8.2 contract holds; the key
     // only appears where a skin is actually in play.
-    skin: u.skin ?? undefined,
+    skin: (prosts ? u.ownerUnit?.skin : u.skin) ?? undefined,
     avatar: d.avatar ?? d.charId ?? u.defId,
     ...(d.voice ? { voice: d.voice } : {}),
     x: r2(u.x),
@@ -60,7 +63,7 @@ export function unitInfo(u) {
     boss: u.isBoss ? true : undefined,
     // the unit's current model form (an enemy's content/enemies/helpers.js setForm, a 傀儡师's 替身 — render/units.js FORMS): a
     // view built mid-battle (fieldMeta — a watched teammate's field, 联防 observers, a reconnect) starts on that clip set
-    form: typeof u.form === 'string' ? u.form : undefined,
+    form: prosts && u.mem?.mLandmark ? 'monstrLandmark' : typeof u.form === 'string' ? u.form : undefined,
     uid: u.uid ?? undefined,
     // DESIGN §16: the equipped skill's index (the renderer / audio pick that skill's Spine clip and sound)
     skillIndex: u.side === 'ally' && Number.isInteger(d.skill?.index) ? d.skill.index : undefined,

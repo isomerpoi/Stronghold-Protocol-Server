@@ -1,4 +1,4 @@
-import { MonstrRings } from '../../monstrHeal.js';
+import { MonstrRings } from '../../monstrView.js';
 import {addAmiya} from '/js/amy-fx/9e680b3e7408872c/medical.js';
 import {TransportEffects} from './kalNative-4242d0bc74e3a6bd.js';
 // Load the costume's head from the release even with an older local asset pack.
@@ -1592,7 +1592,7 @@ export class FxWiring {
    */
   simFx(kind, x, y, extra) {
     if (kind === 'monstrHeal') {
-      this.monstrRings.heal(this, extra?.target, Number(extra?.dur) || 2);
+      this.monstrRings.heal(this, extra?.target, Number(extra?.dur) || 2, extra?.source);
       return true;
     }
     if (!this.idx) return false;

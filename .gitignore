@@ -138,3 +138,4 @@ public/ui-art-*/
 *.p12
 *.sqlite3*
 *.spdemo
+/public/js/monstr-art/
