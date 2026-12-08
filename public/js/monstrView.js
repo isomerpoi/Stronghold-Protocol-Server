@@ -4,6 +4,33 @@ export const PROSTS = 'token_10050_monstr_prosts';
 const MARK = 'monstrLandmark';
 const TAU = Math.PI * 2;
 export const isBoc = skin => /(?:^|[@_])boc[#_-]11$/i.test(skin || '');
+const isCaster = info => info?.spine === 'char_4179_monstr' || info?.diy?.charId === 'char_4179_monstr';
+
+// Older servers omit the source. Prefer the recipient's own seat when multiple
+// Mon3trs share the field. New events always take precedence.
+export function legacyCaster(infos, target) {
+  const seat = infos.get(target)?.ownerId;
+  let first;
+  for (const u of infos.values()) {
+    if (!isCaster(u)) continue;
+    if (u.ownerId === seat) return u.id;
+    first ??= u.id;
+  }
+  return first;
+}
+
+export function legacyProsts(info, infos, prep) {
+  if (info.defId !== PROSTS) return;
+  // Player-placed reconstructions have a piece uid. Only the S3 landmark is
+  // spawned without one in battle. Prep previews can omit uids for both teams.
+  if (!prep && info.uid == null && info.skillIndex === 2) info.form ??= MARK;
+  for (const owner of infos.values()) {
+    if (isCaster(owner) && owner.ownerId === info.ownerId) {
+      info.skin ??= owner.skin;
+      break;
+    }
+  }
+}
 
 export function prostsEntry(info, fallback) {
   if (info.form === MARK) return null;
@@ -27,23 +54,30 @@ export function crystalFrame(blue, seconds) {
 }
 
 function crystalSheet(P, blue) {
-  if (!P.Assets) return null;
+  if (typeof Image === 'undefined') return null;
   if (sheets.has(blue)) return sheets.get(blue);
   const frames = [];
   sheets.set(blue, frames);
   const file = blue ? 'char_monstr_skin_01_05.png' : 'monstr_crystal.png';
   const url = new URL('./monstr-art/' + file, import.meta.url).pathname;
-  P.Assets.load(url).then(tex => {
+  // The main PIXI asset resolver can still be initializing during the first
+  // cast. These are plain PNG sheets and need no atlas or bundle lookup.
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  image.onload = () => {
+    const tex = P.Texture.from(image);
     const cols = blue ? 13 : 7, rows = blue ? 5 : 6;
     const w = tex.width / cols, h = tex.height / rows;
     for (let i = 0; i < (blue ? 60 : 39); i++) {
       const rect = new P.Rectangle((i % cols) * w + .5, Math.floor(i / cols) * h + .5, w - 1, h - 1);
       frames.push(new P.Texture(tex.baseTexture, rect));
     }
-  }).catch(() => {
+  };
+  image.onerror = () => {
     // Source-only installs may lack the separate art pack. Keep the drawn marker.
     sheets.delete(blue);
-  });
+  };
+  image.src = url;
   return frames;
 }
 
@@ -205,7 +239,8 @@ export function drawProsts(v, t) {
     const pool = sprite(v.P, floor, 'pool', blue, mark ? .96 : 1.08);
     const halo = mark ? sprite(v.P, fg, 'glow', blue, .72) : null;
     const top = mark || blue ? sprite(v.P, fg, mark ? 'gem' : 'holo', blue, mark ? .69 : .82) : null;
-    art = v.prostsArt = { bg, fg, floor, pool, top, halo, frames: mark && crystalSheet(v.P, blue),
+    // Start loading on deployment so the sequence is ready when S3 opens.
+    art = v.prostsArt = { bg, fg, floor, pool, top, halo, frames: crystalSheet(v.P, blue),
       idle: !mark && !blue ? orbit(v, false) : null };
   }
   art.bg.visible = art.fg.visible = v.alive !== false || !!v.prep;
@@ -228,7 +263,30 @@ export function drawProsts(v, t) {
 }
 
 export class MonstrRings {
-  constructor() { this.targets = new Map(); }
+  constructor() { this.targets = new Map(); this.returns = new Map(); }
+
+  // Earlier seasons send a teleport but have no landmark unit. Draw only a
+  // visual at the old tile. Never add a target or reserve a deployment slot.
+  teleport(v, event, infos) {
+    if (!isCaster(v?.info) || v.info.skillIndex !== 2) return;
+    this.removeReturn(v.id);
+    const { fromX: x, fromY: y } = event;
+    if (!v.statuses?.has('skill') || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    for (const u of infos.values()) {
+      if (u.form === MARK && u.x === x && u.y === y && u.ownerId === v.info.ownerId) return;
+    }
+    const root = new v.P.Container(), body = new v.P.Container();
+    root.addChild(body);
+    v.ctx.layers.units.addChild(root);
+    this.returns.set(v.id, { v, x, y, P: v.P, root, body, hud: {}, shadow: {}, screen: {},
+      info: { defId: PROSTS, form: MARK, skin: v.info.skin } });
+  }
+
+  removeReturn(id) {
+    const m = this.returns.get(id);
+    if (m && !m.root.destroyed) m.root.destroy({ children: true });
+    this.returns.delete(id);
+  }
 
   heal(w, id, duration, source) {
     const v = w.view(id);
@@ -250,6 +308,18 @@ export class MonstrRings {
 
   sync(w) {
     const now = w.ofx.time;
+    for (const [id, m] of this.returns) {
+      const v = m.v;
+      if (v.destroyed || !v.alive || !v.statuses.has('skill') || w.view(id) !== v) {
+        this.removeReturn(id);
+        continue;
+      }
+      const cam = v.ctx.cam();
+      const p = cam.project(m.x, m.y, v.ctx.heightAt(m.y, m.x), m.screen);
+      m.root.position.set(p.x, p.y);
+      m.root.zIndex = -cam.depthOf(m.x, m.y, 0) * 100 + m.x * .001;
+      drawProsts(m, now);
+    }
     for (const [id, r] of this.targets) {
       if (!w.ofx.active || now >= r.until || r.v.destroyed || r.v.alive === false || w.view(id) !== r.v) {
         this.release(id);
@@ -267,5 +337,6 @@ export class MonstrRings {
 
   clear() {
     for (const id of this.targets.keys()) this.release(id);
+    for (const id of this.returns.keys()) this.removeReturn(id);
   }
 }

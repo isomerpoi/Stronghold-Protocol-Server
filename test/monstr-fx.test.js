@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROSTS, isBoc, prostsEntry, drawProsts, MonstrRings, crystalFrame } from '../public/js/monstrView.js';
+import { PROSTS, isBoc, prostsEntry, drawProsts, MonstrRings, crystalFrame, legacyCaster, legacyProsts } from '../public/js/monstrView.js';
 
 test('spin cycles skip the transparent tail of both sheets', () => {
   for (const [blue, period, count] of [[false, 1, 39], [true, 2, 60]]) {
@@ -98,4 +98,38 @@ test('normal reconstruction uses Spine, return point hides body and HUD for both
     drawProsts(v, .5);
     assert.equal(v.prostsArt.fg.visible, false);
   }
+});
+
+test('older snapshots distinguish a placed token from the S3 landmark, including allied seats', () => {
+  const infos = new Map([[1, { id: 1, spine: 'char_4179_monstr', ownerId: 'a' }],
+    [2, { id: 2, spine: 'char_4179_monstr', ownerId: 'b', skin }], [3, { ownerId: 'b' }]]);
+  assert.equal(legacyCaster(infos, 3), 2);
+  for (const [uid, prep, marker] of [[41, false, false], [null, true, false], [null, false, true]]) {
+    const info = { defId: PROSTS, ownerId: 'b', skillIndex: 2, uid };
+    legacyProsts(info, infos, prep);
+    assert.equal(info.skin, skin);
+    assert.equal(info.form === 'monstrLandmark', marker);
+  }
+});
+
+test('teleport-only battles draw one visual, clear on return and defer to a real marker', t => {
+  canvas(t);
+  const rings = new MonstrRings();
+  const v = view({ spine: 'char_4179_monstr', skillIndex: 2, ownerId: 'a' });
+  Object.assign(v, { id: 7, alive: true, statuses: new Set(['skill']), ctx: {
+    layers: { units: new Container() }, heightAt: () => 1,
+    cam: () => ({ project: (x,y,z,p) => Object.assign(p, { x, y: y-z, s: 80 }), depthOf: () => 0 }),
+  } });
+  const w = { view: () => v, ofx: { time: 1 } };
+  const move = { fromX: 4, fromY: 10 };
+  rings.teleport(v, move, new Map());
+  rings.sync(w);
+  assert.equal(v.ctx.layers.units.children.length, 1);
+  assert.equal(rings.returns.get(7).root.y, 9);
+  v.statuses.clear();
+  rings.sync(w);
+  assert.equal(v.ctx.layers.units.children.length, 0);
+  v.statuses.add('skill');
+  rings.teleport(v, move, new Map([[8, { form: 'monstrLandmark', ownerId: 'a', x: 4, y: 10 }]]));
+  assert.equal(rings.returns.size, 0);
 });

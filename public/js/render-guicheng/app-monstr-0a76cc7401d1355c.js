@@ -1,18 +1,17 @@
-import { PROSTS } from '../monstrView.js';
+import { PROSTS, legacyCaster, legacyProsts } from '../monstrView.js';
+import { chenDragons } from '/js/render-guicheng/vfx/chenDragon-65cdee12e4959c37.js';
 import { SakikoNotes } from '/js/selectionFx/talentNotes-particle-b910bd459f59f0.js';
-import { chenDragons } from '/js/render/vfx/chenDragon-65cdee12e4959c37-trio-dfed1c1f9c6a071c.js';
-import { costumeUnitKey, effectKey } from '/js/render/vfx/skinEffects-perf-7a59e22657b3624a.js';
-import { openingEffects } from '/js/render/vfx/prepSkills.js';
-import { unitPoint } from '/js/render/vfx/mounts.js';
-const S3_DIR_STEP = Object.freeze({ UP: [0, 1], RIGHT: [1, 0], DOWN: [0, -1], LEFT: [-1, 0] });
 import { NativePackPlayer } from '/js/selectionFx/player-particle-c1b83dbcdbba87-switch-b9a7ac71cd47a95e.js';
 import { orderPackAttacks } from '/js/selectionFx/events-sixfx-90b1704655048a.js';
 import { SelectionEffects } from '/js/selectionFx/effects-54e38184dc274c-switch-d7951976d18cdcff.js';
-import { OxiFootprints } from '/js/render-guicheng/vfx/oxiFootprints-fxtiles-a763ab617639.js';
+import { OxiFootprints } from '/js/render-guicheng/vfx/oxiFootprints-4fd9462e77f01e26.js';
 import { clearPackField } from '/js/render-guicheng/vfx/packBattleFx-fxtiles-6a693992f47a.js';
 import { packSkill, drawPackFx } from '/js/render-guicheng/vfx/packPrtsFx-edbd09b50a99.js';
-import { modelPixelRatio, effectiveModelFxTier, resetModelAtlas } from '/js/render/modelClarity.js';
-globalThis.__SP_RENDER_REVISION__ = 'r3-033-server-20261025';
+import { costumeUnitKey, effectKey } from '/js/render-guicheng/vfx/skinEffects.js';
+import { openingEffects } from '/js/render-guicheng/vfx/prepSkills.js';
+import { FieldCameraGestures } from './gestures.js';
+import { GUICHENG_HAND_SIZE } from '/client-shared/guichengBench.js';
+import { prepBenchTile, pickBenchSlot, bossBenchTile, pickBossNative, bossScoutBenchUnit } from './bench.js?render=b869a2a92a61';
 // render/app.js — battlefield view (DESIGN §9). PixiJS 7 (global PIXI) + pixi-spine (PIXI.spine), loaded on demand
 // from /vendor when the page did not include them as classic <script> tags.
 //
@@ -27,9 +26,6 @@ globalThis.__SP_RENDER_REVISION__ = 'r3-033-server-20261025';
 //                                               false` = the folded shop: the official shop-collapsed prep camera
 //                                               (left_prepare / *_boss_prepare) clear of the folded shop's band (public
 //                                               issue #5: folding the shop did not grow the board)
-//   view.setUserZoom({ f, ax, ay }) | setUserZoom(null)  the map's own scale: a two-finger pinch on the field
-//                                               zooms / pans about the moving midpoint (f ∈ 0.5–2), without a release
-//                                               snap. Optional dx/dy compose gestures; null resets. view.getUserZoom() reads it.
 //   view.setPrep(privateState, { editable, canPlace })       hand/temp/board pieces; editable enables drag & drop; a
 //                                               new board piece flashes (fx.deploy), and so does a card that just arrived in the hand or temp; a merge's elite — on the tile of
 //                                               the deployed copy it replaced, or on its bench slot — gets the
@@ -155,51 +151,53 @@ globalThis.__SP_RENDER_REVISION__ = 'r3-033-server-20261025';
 // The helpers live in public/js/render/app/*.js and are re-exported below, so existing imports keep
 // working. createFieldView stays here: it is one closure over the view's own state.
 
-import { attackRateEvents } from '/js/render/attackRate.js';
-import { GEO, ANIM, stageGeo } from '/client-shared/constants.js';
+import { attackRateEvents } from '/js/render-guicheng/attackRate.js';
+import { GEO, ANIM } from '/client-shared/constants.js';
 import { fxForm } from '/client-shared/protocol.js';
-import { Camera, presetCamera, lerpCamera, easeInOutCubic, pickTile, normRect } from '/js/render/projection.js';
-import { SnapshotBuffer, frameTime } from '/js/render/interp.js';
-import { BattlePresentation } from '/js/render/battlePresentation.js';
-import { TileField } from '/js/render/tiles.js';
-import { createGravityTag } from '/js/render/gravtag.js';
-import { UnitView, ItemView, DeviceView, FORMS, syncView } from '/js/render/units.js';
-import { FxSystem, ensureDamageFonts, projSpeed } from '/js/render/fx.js';
-import { OfficialFx } from '/js/render/vfx/system.js';
-import { FxWiring } from '/js/render/vfx/wiring.js';
-import { PluginFxPlayer } from '/js/render/vfx/pluginPlayer.js';
-import { resolveOfficialFx } from '/js/render/vfx/tier.js';
-import { createDragController, pieceTile, dragStandTile } from '/js/render/drag.js';
-import { handTile, handUnitPoint } from '/js/render/bench.js';
-import { backdropTextures, shadowTexture, refreshTierChips, refreshDownLabels, silhouetteTexture } from '/js/render/textures.js';
-import { TILE_H, TIER_COLORS, COLORS } from '/js/render/style.js';
-import { loadBoardArt } from '/js/render/boardArt.js';
-import { ImpostorAtlas } from '/js/render/impostor.js';
-import { stepClipBounds } from '/js/render/spine.js';
-import { loadThree, loadBoardPack, loadScenePack, trimSceneCache, loadThemePack, webgl2Available, boardArtListed } from '/js/render/board3d/load.js?v=20261205mem';
-import { BoardScene } from '/js/render/board3d/scene.js';
-import { layoutPen, penSignature } from '/js/render/pen.js';
-import { IDENTITY, bossPrepField, tilesToDisp, leaderStand, leaderStands } from '/js/render/prepfield.js';
-import { pickOnTile, pickBattle, hitTiles } from '/js/render/pick.js';
-import { promotionsOf } from '/js/render/promote.js';
-import { ensurePixi } from '/js/render/app/pixi.js';
-import { advanceEffectClock } from '/js/render/app/playback.js';
-import { createWindUpLookahead } from '/js/render/app/windup.js';
-import { pieceDirOf, pickUnitOf } from '/js/render/app/pick.js';
-import { CAMERA_MS, BOARD3D_STABLE_MS, BOARD3D_RETRY_MS, PEN_CAMERA_MS, RANGE_GROUPS, LEADER_HIT_STYLE, DRAG_HOLD_TILES, CHAIN_KINDS, DROP_PENDING_MS, DEPLOY_REPLAY_MS } from '/js/render/app/tune.js';
-import { boardPreference, switchableBox, bandFor, fieldRows, boardArea, viewKind, restView, flightView } from '/js/render/app/view.js';
-import { renderInfo, FORCED_EXIT, showsDeathFx } from '/js/render/app/info.js';
-import { resolveAssets, makeData, withTimeout, QUALITY_RES, BOARD_RES, releaseGl } from '/js/render/app/host.js';
+import { Camera, presetCamera, lerpCamera, easeInOutCubic, pickTile, normCameraRect } from '/js/render-guicheng/projection.js';
+import { SnapshotBuffer, frameTime } from '/js/render-guicheng/interp.js';
+import { BattlePresentation } from '/js/render-guicheng/battlePresentation.js';
+import { cannonTargets, CannonMarks, drawCannonTargets } from '/js/render-guicheng/cannonMarks.js';
+import { TileField } from '/js/render-guicheng/tiles.js';
+import { UnitView, ItemView, DeviceView, DIR_STEP, FORMS, syncView } from '/js/render-guicheng/units.js';
+import { FxSystem, ensureDamageFonts, projSpeed } from '/js/render-guicheng/fx.js';
+import { unitPoint } from '/js/render-guicheng/vfx/mounts.js';
+import { OfficialFx } from '/js/render-guicheng/vfx/system.js';
+import { FxWiring } from '/js/render-guicheng/vfx/wiring.js';
+import { PluginFxPlayer } from '/js/render-guicheng/vfx/pluginPlayer.js';
+import { resolveOfficialFx } from '/js/render-guicheng/vfx/tier.js';
+import { createDragController, pieceTile, dragStandTile } from '/js/render-guicheng/drag.js';
+import { backdropTextures, shadowTexture, refreshTierChips, refreshDownLabels, silhouetteTexture } from '/js/render-guicheng/textures.js';
+import { TILE_H, TIER_COLORS, COLORS } from '/js/render-guicheng/style.js';
+import { loadBoardArt } from '/js/render-guicheng/boardArt.js';
+import { ImpostorAtlas } from '/js/render-guicheng/impostor.js';
+import { stepClipBounds } from '/js/render-guicheng/spine.js';
+import { loadThree, loadBoardPack, loadScenePack, trimSceneCache, webgl2Available, boardArtListed } from '/js/render-guicheng/board3d/load.js?v=20261205mem';
+import { BoardScene } from '/js/render-guicheng/board3d/scene.js';
+import { layoutPen, parsePenRect, penSignature } from '/js/render-guicheng/pen.js';
+import { IDENTITY, bossPrepField, tilesToDisp, leaderStand } from '/js/render-guicheng/prepfield.js';
+import { pickOnTile, pickBattle, hitTiles } from '/js/render-guicheng/pick.js';
+import { promotionsOf } from '/js/render-guicheng/promote.js';
+import { ensurePixi } from '/js/render-guicheng/app/pixi.js';
+import { advanceEffectClock } from '/js/render-guicheng/app/playback.js';
+import { createWindUpLookahead } from '/js/render-guicheng/app/windup.js';
+import { nearestBody, pieceDirOf, pickUnitOf } from '/js/render-guicheng/app/pick.js';
+import { CAMERA_MS, BOARD3D_STABLE_MS, BOARD3D_RETRY_MS, PEN_CAMERA_MS, RANGE_GROUPS, LEADER_HIT_STYLE, DRAG_HOLD_TILES, CHAIN_KINDS, DROP_PENDING_MS, DEPLOY_REPLAY_MS } from '/js/render-guicheng/app/tune.js';
+import { boardPreference, switchableBox, bandFor, fieldRows, boardArea, viewKind, restView, flightView, isFieldStage } from '/js/render-guicheng/app/view.js';
+import { stageForViewAt } from '/js/render-guicheng/stageView.js';
+import { isCompositeStage, regionsOf } from '/client-shared/regions.js';
+import { renderInfo, FORCED_EXIT, showsDeathFx } from '/js/render-guicheng/app/info.js';
+import { resolveAssets, makeData, withTimeout, QUALITY_RES, BOARD_RES, releaseGl } from '/js/render-guicheng/app/host.js';
 import { t } from '/client-shared/i18n.js';
 
-export { ensurePixi } from '/js/render/app/pixi.js';
+export { ensurePixi } from '/js/render-guicheng/app/pixi.js';
 
 /** fx.damage / fx.heal option: the official effect drew the hit (no procedural spark, slash or glow; numbers stay). */
 const NO_SPARK = Object.freeze({ noSpark: true });
-export { PEN_CAMERA_MS, LEADER_HIT_STYLE, DRAG_HOLD_TILES, DEPLOY_REPLAY_MS } from '/js/render/app/tune.js';
-export { viewKind, boardArea, bandFor, fieldRows, penShown, showsPen, leaderShown, restView, flightView, boardPreference, switchableBox } from '/js/render/app/view.js';
-export { FORCED_EXIT, showsDeathFx, renderInfo } from '/js/render/app/info.js';
-export { releaseGl } from '/js/render/app/host.js';
+export { PEN_CAMERA_MS, LEADER_HIT_STYLE, DRAG_HOLD_TILES, DEPLOY_REPLAY_MS } from '/js/render-guicheng/app/tune.js';
+export { viewKind, boardArea, bandFor, fieldRows, penShown, showsPen, leaderShown, restView, flightView, boardPreference, switchableBox } from '/js/render-guicheng/app/view.js';
+export { FORCED_EXIT, showsDeathFx, renderInfo } from '/js/render-guicheng/app/info.js';
+export { releaseGl } from '/js/render-guicheng/app/host.js';
 
 /**
  * Create the battlefield view inside `host` (an element sized by CSS; the canvas fills it).
@@ -241,10 +239,9 @@ export async function createFieldView(host, options = {}) {
   signal?.throwIfAborted();
 
   const size = () => ({ width: Math.max(1, host.clientWidth || 1), height: Math.max(1, host.clientHeight || 1) });
-  let resolutionScale = 1, loadLevel = 0;
-  const dpr = () => modelPixelRatio(globalThis.devicePixelRatio, QUALITY_RES[settings.quality] || 2, resolutionScale, settings.modelClarity);
+  const dpr = () => Math.min(globalThis.devicePixelRatio || 1, QUALITY_RES[settings.quality] || 2);
   const coarsePointer = !!(globalThis.matchMedia && globalThis.matchMedia('(pointer: coarse)').matches);
-  const boardDpr = () => Math.min(globalThis.devicePixelRatio || 1, coarsePointer ? Math.min(1.5, Math.max(1, (BOARD_RES[settings.quality] || 2) * resolutionScale)) : Math.max(1, (BOARD_RES[settings.quality] || 2) * resolutionScale));
+  const boardDpr = () => Math.min(globalThis.devicePixelRatio || 1, coarsePointer ? Math.min(1.5, BOARD_RES[settings.quality] || 2) : (BOARD_RES[settings.quality] || 2));
   const s0 = size();
   // Construction is synchronous until the complete view can own cancellation. If setup throws,
   // dispose only the resources acquired by this attempt, never another view's host contents.
@@ -335,27 +332,20 @@ export async function createFieldView(host, options = {}) {
 
   let mode = 'idle';          // 'idle' | 'prep' | 'battle'
   let stageRec = null;
-  /** The current stage's board geometry (a hand-made stage may have a 5th board row) and a rect grown to it. */
-  const geoNow = () => stageGeo(stageRec);
-  const growRect = (r) => {
-    const g = geoNow();
-    if (!r || g.BOARD_ROWS === 4) return r;
-    if (r.r1 === GEO.FIELD.r1) return { ...r, r1: g.FIELD.r1 };
-    if (r.r1 === GEO.BOSS_RECT.r1 && r.r0 <= GEO.BOSS_RECT.r0 + 2) return { ...r, r1: g.BOSS_RECT.r1 };
-    return r;
-  };
-  let baseCam = presetCamera('prep', { width: s0.width, height: s0.height, padding: defaultPadding('prep', s0) }, { hud: hudBands('prep', s0) });
-  let cam = baseCam;          // the effective camera = baseCam with the user zoom applied (applyUserZoom)
+  /** The arena rect the current stage was projected from (`''` = the whole field / no rect sent). */
+  let stageRectCur = null;
+  let prepArena = null;
+  /** The battle's own arena rect (m.field.stageRect), remembered so a mode switch can re-cut the same field. */
+  let battleStageRect = null;
+  let battleSeat = null;
+  /** This page's own seat (第三期: the prep projection must be THIS player's region, never the lowest seat). */
+  let mySeat = null;
+  let cam = presetCamera('prep', { width: s0.width, height: s0.height, padding: defaultPadding('prep', s0) }, { hud: hudBands('prep', s0) });
   let camFrom = null, camTo = null, camT0 = 0, camKind = 'prep', camOpts = {}, camMs = CAMERA_MS;
   let pendingView = null;     // tile band/focus to apply when the camera transition ends
-  // User zoom is an image transform: screen' = f * screen + (dx, dy), in canvas CSS px. Keeping the
-  // translation explicitly lets consecutive pinches use different midpoints without moving the old image first.
-  // camForZoom() wraps the framing camera with it — a 2D image transform like projection.js clearHud, so the
-  // official perspective is untouched and every consumer (3D sync, tiles, picking, screen rects) follows cam.
-  let userZoom = null;        // { f, ax, ay, dx, dy } | null
-  let zoomViewport = { width: s0.width, height: s0.height };
   const views = new Map();    // key → view (prep: 'p:'+uid; battle: unit id)
   let prepPieces = [];        // { uid, piece, area, idx, row, col, key }
+  let prepMateUnits = [];    // read-only views in display coordinates
   let prepMapChars = [];      // { unit (board space), display } — read-only, but inspectable
   // the last prep pieces before a battle / scouting board emptied prepPieces: a merge completed between two preps (a band
   // or 机变 grant at ROUND_START, a SETTLE merge) is still recognised by the next setPrep (QA 6b)
@@ -378,28 +368,6 @@ export async function createFieldView(host, options = {}) {
   let canPlaceFn = null;
   let editable = false;
   let dragState = null;       // { uid, key, view, from, home: {x,y,z} }
-  let thermalThrottled = false;
-  let lastTouchTime = performance.now();
-  const getTargetFps = () => {
-    if (settings.highRefresh === false) return 60;
-    if (thermalThrottled) return 60;
-    if (mode === 'battle') return 60;
-    const idleSec = (performance.now() - lastTouchTime) / 1000;
-    if (idleSec > 8 && !dragState) return 60;
-    // 0 = unlimited in PixiJS: on a 144/165 Hz display the whole prep render (Spine, tiles, fx) ran at full
-    // refresh rate and starved pointer input (CPU spike + input lag during placement). Cap at the intended 120.
-    return 120;
-  };
-  const updateFpsLimit = () => {
-    if (app?.ticker) {
-      app.ticker.maxFPS = getTargetFps();
-    }
-  };
-  const markTouch = () => {
-    lastTouchTime = performance.now();
-    updateFpsLimit();
-  };
-  updateFpsLimit();
   const pending = new Map();  // key → { t, home } dropped pieces awaiting the server
   const held = new Map();     // uid → world { x, y, z }: prep pieces pinned to a tile by the direction step (holdPiece)
   let hoverUnit = null;
@@ -417,8 +385,17 @@ export async function createFieldView(host, options = {}) {
   let ownPen = null;          // the own m.private.nextEnemies (fallback composition of a scouted teammate's pen)
   let standInList = [];       // the own m.private.standIns (0.2.0 补位): pieces of these chess draw the stand-in
   let diyPicks = {};          // the own m.private.diy (0.2.0 自选编队): pieces of these DIY slots draw the operator
+  const cameraGestures = new FieldCameraGestures();
+  let gestureBase = null;
+  // the stage the current camera was framed on (setCamera): a reconnect can set the stage or learn the seat AFTER the
+  // camera, which left the prep camera framed on another region / no stage at all while the pan limits followed the new
+  // board (2026-11-17 report). The frame loop re-frames when the framing-relevant part of the stage changed.
+  let camStage = null, camStageKey = '';
+  const stageFrameKey = (st) => (st ? JSON.stringify([st.id ?? null, st.region ?? null, Array.isArray(st.rows) ? st.rows.length : 0,
+    Array.isArray(st.rows) && typeof st.rows[0] === 'string' ? st.rows[0].length : 0, st.sceneFrame ?? null, !!st.previewPen,
+    st.config ?? null]) : '');
+  const pendingCameraTaps = new Map();
   let camBeforePen = null;    // { kind, opts } the camera the pen returns to
-  let leaders = [];
   let leader = null;          // { key, view, stand, area } the round leader standing on the boss field in the prep (setLeader)
   let leaderHidden = true;    // shown only by the boss-field prep camera (leaderShown)
 
@@ -453,14 +430,11 @@ export async function createFieldView(host, options = {}) {
   try { ctx.audio?.warmLandings?.(); } catch { /* the sound is optional */ }
   const tiles = new TileField({ ground: layers.ground, overlay: layers.overlay, props: layers.units, anim: layers.anim });
   setupCleanup.push(() => tiles.destroy());
-  // 重力按钮的地图（滞空焦点）：顶栏左块下面的重力小标签（render/gravtag.js）
-  const gravTag = createGravityTag(host, tiles, () => board3d?.area || null);
-  setupCleanup.push(() => gravTag.destroy());
   const fx = new FxSystem({
     P, layers, cam: () => cam, settings, assets, heightAt, redVignette: bg.red, surfaceLayer: ctx.surfaceLayer,
     timeScale: () => ctx.timeScale(),
     loadLevel: () => loadLevel,
-    fieldRect: () => (mode === 'battle' && battleMeta ? battleMeta.rect : null),
+    fieldRect: () => (mode === 'battle' && battleMeta && !battleMeta.prep ? battleMeta.rect : null),
     subProfOf: (defId, info = null) => ((info && info.standInFor && data.standIn(defId)) || (info && info.diy && data.diy(defId, info.diy)) || data.chess(defId))?.subProfessionId || null,
     view: (id) => views.get(id) || null,
     screenSize: size,
@@ -482,11 +456,12 @@ export async function createFieldView(host, options = {}) {
   const ofx = new OfficialFx({ P, renderer: app.renderer, assets, cam: () => cam, heightAt, fieldRect: fx.ctx.fieldRect });
   setupCleanup.push(() => ofx.destroy());
   let warmingFire = false, retryFireAt = 0;
-  function warmFire() {
-    const k = 'oxi_buff_01';
-    if (warmingFire || performance.now() < retryFireAt || !ofx.active || !ofx.lib.has(k) || ofx.lib.def(k)) return;
-    warmingFire = true; retryFireAt = performance.now() + 5000;
-    ofx.lib.preload([k], { half: ofx.lite }).then(() => { if (!destroyed) ofx.warm([k]); }).catch(() => {}).finally(() => { warmingFire = false; });
+  function warmFire(){
+    const k='oxi_buff_01';
+    if (warmingFire || performance.now()<retryFireAt || !ofx.active || !ofx.lib.has(k) || ofx.lib.def(k)) return;
+    warmingFire=true; retryFireAt=performance.now()+5000;
+    ofx.lib.preload([k],{half:ofx.lite}).then(()=>{if(!destroyed)ofx.warm([k]);})
+      .catch(()=>{}).finally(()=>{warmingFire=false;});
   }
   const oxiFloor = new P.Graphics();
   layers.groundFx.addChild(oxiFloor);
@@ -495,7 +470,7 @@ export async function createFieldView(host, options = {}) {
       const key = 'oxi_buff_01';
       if (!ofx.active) return null;
       if (!ofx.lib.def(key)) { warmFire(); return null; }
-      const h = ofx.spawn(key, { pos: unitPoint(null, null, { x, y, z }), groundZ: -z }, { loop: true, battleGround: true });
+      const h = ofx.spawn(key, { pos: unitPoint(null, null, { x, y, z }), groundZ: -z }, { loop: true, battleGround:true });
       if (!h) return null;
       return { get alive() { return ofx.active && h.alive; }, get ready() { return ofx.active && !!h.effect && h.alive; }, kill: () => h.kill() };
     },
@@ -519,7 +494,7 @@ export async function createFieldView(host, options = {}) {
     view: (id) => views.get(id) || null,
   });
   ctx.ofx = ofx;
-  const dragons = chenDragons({ ofx, wiring, views, interp, heightAt, unitPoint, effectKey, directions: S3_DIR_STEP });
+  const dragons = chenDragons({ ofx, wiring, views, interp, heightAt, unitPoint, effectKey, directions: DIR_STEP });
   wiring.onWisImpact = id => ctx.audio?.wisImpact?.(id);
   const selectedFx = new NativePackPlayer(ofx, unitPoint, heightAt, id => views.get(id));
   const nativeSelection = () => !!board3d && !ofx.unsupported && settings.officialFx !== 'off' && (ofx.tier !== 'off' || !ofx.available);
@@ -533,11 +508,38 @@ export async function createFieldView(host, options = {}) {
   setupCleanup.push(() => pluginFx.destroy());
   let ofxPrevT = null;        // renderT of the last effects step (the battle clock)
   /** The tier the effects run at now: the setting (auto: 精简 on touch devices) while the 3D board draws. */
+  // tile_duel_grassland names this persistent MapEffect in the shipped tile prefab.
+  const concealFx = 'mapeff_079_dikuai_01';
+  let concealTiles = [];
+  let concealWarmTier = null;
+  function syncConcealTiles() {
+    if (!concealTiles.length) return;
+    const enabled = ofx.active && ofx.lib.has(concealFx) && !(mode === 'battle' && !battleMeta?.prep && presentation.ended);
+    if (enabled && concealWarmTier !== ofx.tier) {
+      concealWarmTier = ofx.tier;
+      void ofx.lib.preload([concealFx], { half: ofx.lite, refs: false }).catch(() => {});
+    }
+    let ready = enabled;
+    for (const tile of concealTiles) {
+      if (!tiles.tile(tile.r, tile.c).drawn) continue;
+      if (enabled && !tile.handle?.alive) {
+        const z = heightAt(tile.r, tile.c);
+        tile.handle = ofx.spawn(concealFx, { pos: unitPoint(null, null, { x: tile.c, y: tile.r, z }), groundZ: -z }, { loop: true });
+      }
+      if (!tile.handle?.effect || !tile.handle.alive) ready = false;
+    }
+    // The handle can be live several frames before the marker's two textures reach the GPU.
+    const half = ofx.lite ? 1 : 0;
+    const textured = ready && ['mapeff_079_01-245d0e20', 'mapeff_079_02-cdae4875'].every(key => ofx.lib.onGpu.has(key + '|' + half));
+    board3d?.showConcealTerrain(!textured);
+  }
   const oxiWaves = new Map();
   const oxiFallback = new P.Graphics();
   layers.fxAdd.addChild(oxiFallback);
-  const OXI_TRAIL = 'oxi_skill_03_trail_01', OXI_HIT = 'oxi_skill_03_hit_01';
-  let lastPrepFx = '', lastSkillIndex = null;
+  const OXI_TRAIL = 'oxi_skill_03_trail_01';
+  const OXI_HIT = 'oxi_skill_03_hit_01';
+  let lastPrepFx = '';
+  let lastSkillIndex = null;
   function warmPrepSkills() {
     if (!ofx.active || mode !== 'prep' || !wiring.index) return;
     const lineup = [];
@@ -551,24 +553,71 @@ export async function createFieldView(host, options = {}) {
     }
     const signature = JSON.stringify([ofx.tier, lineup.map(v => [v.defId, v.spine, v.skillIndex, v.skin])]);
     if (lastPrepFx === signature && lastSkillIndex === wiring.index) return;
-    lastPrepFx = signature; lastSkillIndex = wiring.index;
+    lastPrepFx = signature;
+    lastSkillIndex = wiring.index;
     const keys = openingEffects(wiring.index, lineup, ctx.lookupDef, info => wiring.keyForInfo(info)).filter(key => ofx.lib.has(key));
     const tier = ofx.tier;
     if (keys.length) void ofx.lib.preload(keys, { half: ofx.lite }).then(() => {
       if (!destroyed && ofx.active && ofx.tier === tier) ofx.warm(keys);
     }, () => {});
   }
-  function stopOxiLane(key, lane) { lane.handle?.stop(); oxiWaves.delete(key); }
+
+  let nativeFxWarmed = false;
+  function syncOfficialFx() {
+    const previousTier = ofx.tier;
+    ofx.setTier(board3d ? resolveOfficialFx(settings.officialFx, ofx.available) : 'off');
+    if (!nativeSelection()) selectedFx.clear();
+    if (settings.officialFx === 'off' || (nativeSelection() && ofx.active)) selectionEffects.clear();
+    if (!ofx.active) { lastPrepFx = ''; return; }
+    if (ofx.tier !== previousTier) {
+      void wiring.ready().then(() => {
+        if (destroyed || !ofx.active) return;
+        if (mode === 'prep') warmPrepSkills();
+        else if (mode === 'battle' && battleMeta && !battleMeta.prep) {
+          ofx.setGround(heightAt, stageRec?.id ?? null);
+          return wiring.begin([...infos.values()].map(info => ({ id: info.id, info })));
+        }
+      }).catch(() => {});
+    }
+    if (nativeFxWarmed) return;
+    nativeFxWarmed = true;
+    void ofx.lib.preload([
+      ...[1, 2, 3, 4, 5].map(i => `map_v079_squad_0${i}`), 'map_v079_dikuai02',
+      'trap_cnnon_lockon', 'trap_cnnon_trail_1', 'trap_cnnon_trail_2',
+      'trap_cnnon_explode_1', 'trap_cnnon_explode_2', OXI_TRAIL, OXI_HIT,
+    ], { half: ofx.lite }).catch(() => {});
+  }
+
+  function playGroundFx(key, x, y, limit = null) {
+    if (!key || !ofx.active || !ofx.lib.has(key)) return false;
+    const groundZ = -heightAt(y, x);
+    const track = limit == null ? null : effect => {
+      if (effect.time >= limit && effect.state === 'play') effect.stop();
+    };
+    return !!ofx.spawn(key, { pos: unitPoint(null, null, { x, y, z: -groundZ }), groundZ }, { track });
+  }
+
+  function stopOxiLane(key, lane) {
+    lane.handle?.stop();
+    oxiWaves.delete(key);
+  }
+
   function clearOxiWaves(id) {
-    for (const [key, lane] of oxiWaves) if (id == null || lane.id === id) stopOxiLane(key, lane);
+    for (const [key, lane] of oxiWaves) {
+      if (id == null || lane.id === id) stopOxiLane(key, lane);
+    }
     if (id == null) oxiFallback.clear();
   }
+
+  // A projected normal field uses a 19 × 21 simulation grid, including its empty margins.
   function oxiHeightAt(x, y) {
-    const c = Math.round(x), r = Math.round(y), rect = battleMeta?.rect;
+    const c = Math.round(x), r = Math.round(y);
+    const rect = battleMeta?.rect;
     if (!rect || r < rect.r0 || r > rect.r1 || c < rect.c0 || c > rect.c1) return null;
     const tile = tiles.tile(r, c);
     return tile.drawn && tile.glyph !== '#' && tile.glyph !== 'X' ? heightAt(r, c) : 0;
   }
+
   function playOxiFx(kind, x, y, extra, now, late) {
     if (kind === 'oxiWaveEnd') { clearOxiWaves(extra?.id); return true; }
     if (kind === 'oxiBlast') {
@@ -587,60 +636,92 @@ export async function createFieldView(host, options = {}) {
     if (kind !== 'oxiWave') return false;
     const { id, waveId, lanes, dx, dy, dur, at } = extra || {};
     if (!Array.isArray(lanes) || !(dur > 0)) return true;
-    const yaw = Math.atan2(dy, dx), t0 = Number.isFinite(at) ? at : now - (late || 0);
-    for (const [index, sx, sy] of lanes) oxiWaves.set([id, waveId, index].join(':'), { id, sx, sy, dx, dy, dur, yaw, t0, handle: null });
+    const yaw = Math.atan2(dy, dx);
+    const t0 = Number.isFinite(at) ? at : now - (late || 0);
+    for (const [index, sx, sy] of lanes) {
+      oxiWaves.set([id, waveId, index].join(':'), { id, sx, sy, dx, dy, dur, yaw, t0, handle: null });
+    }
     return true;
   }
+
   function stepOxiWaves(now) {
     oxiFallback.clear();
     for (const [key, lane] of oxiWaves) {
       const t = Math.max(0, (now - lane.t0) / lane.dur);
       if (t >= 1) { stopOxiLane(key, lane); continue; }
-      const x = lane.sx + lane.dx * t, y = lane.sy + lane.dy * t, z = oxiHeightAt(x, y);
-      if (z === null) { lane.handle?.kill(); lane.handle = null; continue; }
+      const x = lane.sx + lane.dx * t, y = lane.sy + lane.dy * t;
+      const z = oxiHeightAt(x, y);
+      if (z === null) {
+        lane.handle?.kill();
+        lane.handle = null;
+        continue;
+      }
       const appearance = wiring.appearance(views.get(lane.id));
       const trail = effectKey(appearance, OXI_TRAIL);
       if (ofx.active && ofx.lib.def(trail)) {
-        const place = { pos: unitPoint(null, null, { x, y, z }), groundZ: -z, yaw: lane.yaw };
+        const groundZ = -z;
+        // Official FX use the centered Unity frame, just like operator mount points.
+        const place = { pos: unitPoint(null, null, { x, y, z }), groundZ, yaw: lane.yaw };
         if (lane.handle?.effect && !lane.handle.effect.done) lane.handle.place(place);
         else lane.handle = ofx.spawn(trail, place, { appearance, loop: true, battleForeground: true });
       }
       if (!(ofx.active && lane.handle?.effect)) {
-        const p = cam.project(x, y, z + 0.16), r = Math.max(2, p.s * 0.12);
+        const p = cam.project(x, y, z + 0.16);
+        const r = Math.max(2, p.s * 0.12);
         oxiFallback.beginFill(0xff5922, 0.28).drawEllipse(p.x, p.y, r * 2, r * 1.6).endFill();
         oxiFallback.beginFill(0xffbf5f, 0.92).drawEllipse(p.x, p.y, r, r * 0.76).endFill();
       }
     }
   }
-  let nativeFxWarmed = false;
-  function syncOfficialFx() {
-    const previousTier = ofx.tier;
-    ofx.setTier(board3d ? effectiveModelFxTier(resolveOfficialFx(settings.officialFx, ofx.available), settings.modelClarity, loadLevel) : 'off');
-    if (!nativeSelection()) selectedFx.clear();
-    if (settings.officialFx === 'off' || (nativeSelection() && ofx.active)) selectionEffects.clear();
-    if (!ofx.active) { lastPrepFx = ''; return; }
-    if (ofx.tier !== previousTier) {
-      void wiring.ready().then(() => {
-        if (destroyed || !ofx.active) return;
-        if (mode === 'prep') warmPrepSkills();
-        else if (mode === 'battle' && battleMeta && !battleMeta.prep) {
-          ofx.setGround(heightAt, stageRec?.id ?? null);
-          return wiring.begin([...infos.values()].map(info => ({ id: info.id, info })));
-        }
-      }).catch(() => {});
-    }
-    if (nativeFxWarmed) return;
-    nativeFxWarmed = true;
-    void ofx.lib.preload([OXI_TRAIL, OXI_HIT], { half: ofx.lite }).catch(() => {});
+
+  const cannonFallback = new P.Graphics();
+  layers.overlay.addChild(cannonFallback);
+  const cannonMarks = new CannonMarks(ofx, ({ x, y }) => {
+    const z = heightAt(y, x);
+    return { pos: unitPoint(null, null, { x, y, z }), groundZ: -z };
+  });
+  function stepCannonMarks() {
+    const active = mode === 'prep' || (mode === 'battle' && !presentation.ended);
+    const units = mode === 'battle' && !battleMeta?.prep
+      ? [...infos.values()].filter(u => !gone.has(u.id) && views.get(u.id)?.alive === true) : null;
+    const points = active ? cannonTargets(stageRec, units) : [];
+    drawCannonTargets(cannonFallback, cam, heightAt, cannonMarks.sync(points));
+  }
+
+  function playCannonFx(kind, x, y, extra) {
+    const shell = extra?.cannon;
+    if (!ofx.active || (shell !== 1 && shell !== 2)) return false;
+    if (kind === 'telegraph') return true; // the persistent landing marker is managed by CannonMarks
+    if (kind === 'bombard') return playGroundFx(`trap_cnnon_explode_${shell}`, x, y);
+    if (kind !== 'bombardShell' || !Array.isArray(extra.from) || !(extra.t > 0)) return false;
+    const key = `trap_cnnon_trail_${shell}`;
+    if (!ofx.lib.def(key)) return false;
+    const [sx, sy] = extra.from;
+    const startZ = -heightAt(sy, sx), endZ = -heightAt(y, x);
+    const dx = x - sx, dy = y - sy, dz = endZ - startZ;
+    const arc = Number(extra.arc) || 0;
+    const duration = extra.t;
+    const length = Math.hypot(dx, dy);
+    const yaw = Math.atan2(dy, dx);
+    return !!ofx.spawn(key, { pos: unitPoint(null, null, { x: sx, y: sy, z: -startZ }), groundZ: startZ, yaw }, {
+      track: effect => {
+        if (effect.state !== 'play') return;
+        const p = Math.min(1, effect.time / duration);
+        effect.anchor[0] = sx - 10 + p * dx;
+        effect.anchor[1] = sy - 9 + p * dy;
+        effect.anchor[2] = startZ + p * dz - 4 * arc * p * (1 - p);
+        effect.pitch = Math.atan2(4 * arc * (1 - 2 * p) - dz, length);
+        if (p === 1) effect.stop();
+      },
+    });
   }
   ofx.init().then((ok) => { if (!destroyed && ok) { syncOfficialFx(); wiring.ready(); } }, () => {});
   // battle devices (crates / turrets as sim units): the official crate mesh in the 3D scene, else a Pixi box
   ctx.createBox = (spec) => switchableBox({ board: () => board3d, pixi: () => tiles.createBox(), spec });
-  let impostors = new ImpostorAtlas(app.renderer, {maxResolution:settings.modelClarity==='sharp'?3:2});
-  const rebuildModelAtlas = () => {impostors=resetModelAtlas(impostors,[...views.values(),...penViews.values()],()=>new ImpostorAtlas(app.renderer,{maxResolution:settings.modelClarity==='sharp'?3:2}));ctx.impostors=impostors;};
+  const impostors = new ImpostorAtlas(app.renderer);
   setupCleanup.push(() => impostors.destroy());
   ctx.impostors = impostors;
-  tiles.setView(bandFor('prep'), camRect(), fieldRows('prep'));
+  tiles.setView(bandFor('prep', tiles.stage), camRect(), fieldRows('prep', tiles.stage));
   // the real board art of the local client (optional): wait briefly so the first frame already uses it; a late
   // arrival swaps the atlas in place
   const artPromise = loadBoardArt(assets).then((art) => {
@@ -658,11 +739,9 @@ export async function createFieldView(host, options = {}) {
   /** The stage's official scene, once loaded (the procedural board shows meanwhile and when there is none). */
   function useOfficialScene(st) {
     const id = st && typeof st.id === 'string' ? st.id : '';
-    if (!id || !board3d) return;
-    // a stage's own board theme (stage.board3d.theme): its atlas, when installed; the official look meanwhile / without
-    const theme = typeof st.board3d?.theme === 'string' ? st.board3d.theme : '';
-    if (theme) loadThemePack(assets, theme).then((p) => { if (p && !destroyed && board3d) board3d.setThemePack(theme, p); }).catch(() => {});
-    loadScenePack(assets, id).then((scene) => {
+    // BoardScene places V3's sub-scenes in the same frame as the projected stage.
+    if (!id || !board3d || (st.fromRegion && !st.sceneFrame)) return;
+    loadScenePack(assets, arenaStageId(id)).then((scene) => {
       if (scene && !destroyed && board3d && stageRec && stageRec.id === id) board3d.setScenePack(id, scene);
     }).catch(() => {});
   }
@@ -676,7 +755,7 @@ export async function createFieldView(host, options = {}) {
       Object.assign(c3.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none', zIndex: '0' });
       host.insertBefore(c3, canvas);
       board3dCanvas = c3;
-      const b = new BoardScene(THREE, pack, {
+      const b = new BoardScene(THREE, pack, { mapEffectLibrary: ofx.lib,
         canvas: c3, antialias: settings.quality !== 'low' && (globalThis.devicePixelRatio || 1) < 2, shadows: settings.quality !== 'low',
       });
       const sz = size();
@@ -684,10 +763,10 @@ export async function createFieldView(host, options = {}) {
       board3d = b;
       tiles.setExternal(true);
       backdrop.visible = false;
-      b.setArea(boardArea(viewKind(camKind, camOpts)));
+      b.setArea(boardArea(viewKind(camKind, camOpts), tiles.stage));
       if (stageRec) { b.setStage(stageRec); useOfficialScene(stageRec); }
       b.setFocus(camRect());
-      b.setBattleRect(mode === 'battle' && battleMeta ? battleMeta.rect : null);
+      b.setBattleRect(mode === 'battle' && battleMeta && !battleMeta.prep ? battleMeta.rect : null);
       tiles.project(cam, true);
       recover.since = performance.now();
       for (const [g, r] of hlReq) drawHighlight(r.tiles, r.style, g);
@@ -801,56 +880,65 @@ export async function createFieldView(host, options = {}) {
     return opts.hud && typeof opts.hud === 'object' ? opts.hud : null;
   }
 
+  /** The stage's own rect when it is not the 19 × 21 field (a 第三期 region), else null. */
+  function ownStageRect() {
+    const st = tiles.stage;
+    if (!st || isFieldStage(st) || !Array.isArray(st.rows) || !st.rows.length) return null;
+    const rows = st.rows.length, cols = typeof st.rows[0] === 'string' ? st.rows[0].length : 0;
+    return rows && cols ? { r0: 0, r1: rows - 1, c0: 0, c1: cols - 1 } : null;
+  }
+
+  /** The view kinds a caller-supplied rect may frame: a wide field (the boss region / a pair's union) or the pen. */
+  const callerRectView = (k) => k === 'boss' || k === 'bossPrep' || k === 'unite' || k === 'pen';
+
   function camRect() {
     const k = viewKind(camKind, camOpts);
-    if (k === 'pen') return { r0: 14, r1: 18, c0: 7, c1: 13 };
+    const own = ownStageRect();
+    const callerRect = camOpts.rect && callerRectView(k) ? camOpts.rect : null;
+    if (own && !callerRect) return own;
+    if (k === 'pen') return parsePenRect(stageRec?.config?.enemy_place_rect) || { r0: 14, r1: 18, c0: 7, c1: 13 };
     // prep lights the bench (hand row 7 / temp row 8) with the field, like the official prep view
-    if (camOpts.rect) { const r = growRect(normRect(camOpts.rect)); return k === 'prep' ? { ...r, r0: Math.min(r.r0, GEO.HAND_ROW) } : r; }
-    const G = geoNow();
+    if (callerRect) { const r = normCameraRect(callerRect); return k === 'prep' && !own ? { ...r, r0: Math.min(r.r0, GEO.HAND_ROW) } : r; }
     // the boss round's prep lights the whole boss field: the pair partner's half is shown with its pieces (item 51)
-    if (k === 'bossPrep') return { ...G.BOSS_RECT };
-    return k === 'boss' ? { ...G.BOSS_RECT } : k === 'unite' ? { ...G.UNITE_RECT } : k === 'prep' ? { r0: 7, r1: G.FIELD.r1, c0: 0, c1: 10 } : { ...G.NORMAL_RECT };
+    if (k === 'bossPrep') return { ...GEO.BOSS_RECT };
+    if (k === 'prep') return { r0: 7, r1: 12, c0: 0, c1: stageRec?.previewPen ? parsePenRect(stageRec.config.enemy_place_rect).c1 : 10 };
+    if (k === 'boss') return { ...GEO.BOSS_RECT };
+    if (k === 'unite') return { ...GEO.UNITE_RECT };
+    // a 第三期 projected field (`stage.region` is set by shared/regions.js) frames the whole field block, rows 6–13 — the
+    // same window the prep camera has around it, so the battle is not cropped to the four deploy rows
+    if (tiles.stage && tiles.stage.region != null) return { r0: 6, r1: 13, c0: 0, c1: 10 };
+    return { ...GEO.NORMAL_RECT };
   }
 
   function targetCamera(kind, o) {
     const sz = size();
     const k = kind === 'hidden' ? 'boss' : (['prep', 'normal', 'unite', 'boss', 'bossPrep', 'pen'].includes(kind) ? kind : 'normal');
-    let rect = o.rect ? growRect(normRect(o.rect)) : null;
-    if (k === 'prep') rect = rect ? { ...rect, r0: Math.min(rect.r0, GEO.HAND_ROW) } : null;
+    const callerRect = o.rect && callerRectView(viewKind(kind, o)) ? o.rect : null;
+    const scenePen = k === 'pen' && stageRec?.previewPen ? parsePenRect(stageRec.config.enemy_place_rect) : null;
+    let rect = scenePen || (callerRect ? normCameraRect(callerRect) : ownStageRect());
+    if (k === 'prep' && rect && !ownStageRect()) rect = { ...rect, r0: Math.min(rect.r0, GEO.HAND_ROW) };
     // official configBlackBoard framing (render/projection.js presetCamera); the padding only matters for the
     // fitted fallback (custom rects, portrait viewports); a prep camera keeps the bench and the field clear of the HUD
     // — `shop: false` (the folded shop, public issue #5) = the official shop-collapsed camera, clear of the folded
     // shop's HUD band (re-evaluated on resize: camOpts keep the flag)
-    const vk = viewKind(kind, o); // (a 'prep' camera on the boss rows = the Final Assault prep)
-    return presetCamera(k, { width: sz.width, height: sz.height, padding: o.padding || defaultPadding(k, sz) }, {
-      rect, side: o.side, half: !!o.half, shop: o.shop, fit: !!o.fit, config: stageRec?.config || null, boardRows: geoNow().BOARD_ROWS,
+    const vk = viewKind(kind, o);
+    const hud = hudBands(vk, sz, { shop: o.shop !== false });
+    let padding = o.padding || defaultPadding(vk, sz);
+    // V3 uses the same cropped arena in prep and combat. Frame the actual half and its bench
+    // inside the current HUD; the legacy boss camera is calibrated for the second-season scene.
+    const crop = ownStageRect();
+    const fitBossPrep = vk === 'bossPrep' && !!(crop && stageRec?.sceneFrame);
+    if (fitBossPrep) {
+      const last = bossBenchTile(bossPrepField(o.side), GEO.TEMP_ROW, GEO.TEMP_C0 + GEO.TEMP_SIZE - 1);
+      rect = { ...crop, r0: GEO.BOSS_RECT.r0, r1: GEO.BOSS_RECT.r1,
+        ...(o.side === 'R' ? { c0: last.col } : { c1: last.col }) };
+      padding = { ...padding, top: hud?.top ?? padding.top,
+        bottom: hud?.bottom ?? sz.height * (o.shop === false ? 0.10 : 0.24) };
+    }
+    return presetCamera(fitBossPrep ? 'bossPrep' : k, { width: sz.width, height: sz.height, padding }, {
+      rect, side: o.side, half: !!o.half, shop: o.shop, fit: fitBossPrep || !!scenePen || !!o.fit, config: stageRec?.config || null,
       hud: hudBands(vk, sz, { shop: o.shop !== false }),
     });
-  }
-
-  /**
-   * The user zoom (two-finger pinch, `setUserZoom`) as a 2D image transform of a framing camera — the same trick
-   * as projection.js clearHud: scale the focal length by f and translate by (dx, dy) in canvas CSS px, so
-   * the official perspective (pitch, position, fov) is untouched and 3D stays in sync (threeCameraParams reads the
-   * same scale / principal point). Only an identity transform returns the camera itself: f = 1 can still be panned.
-   */
-  function camForZoom(c) {
-    if (!userZoom || !c) return c;
-    const f = Math.max(0.5, Math.min(2, Number(userZoom.f) || 1));
-    const { dx, dy } = userZoom;
-    if (Math.abs(f - 1) < 1e-6 && Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) return c;
-    const out = c.clone();
-    out.scale = c.scale * f;
-    out.cx = f * c.cx + dx;
-    out.cy = f * c.cy + dy;
-    return out.update();
-  }
-
-  /** Re-apply the user zoom to the current framing camera (baseCam). Call after either changed. */
-  function applyUserZoom() {
-    const next = camForZoom(baseCam);
-    if (next === cam) return;
-    cam = next;
   }
 
   // what a camera shows and builds (the 3D area, the drawn 2D rows, the active field rows, the pen's figures, the boss-prep
@@ -858,6 +946,9 @@ export async function createFieldView(host, options = {}) {
 
   function setCamera(kind, options) {
     if (destroyed) return false;
+    if (gestureBase) { cam.copy(gestureBase); gestureBase = null; }
+    cameraGestures.reset(true);
+    pendingCameraTaps.clear();
     let o = options && typeof options === 'object' ? options : {};
     const prevView = viewKind(camKind, camOpts);
     const nextKind = typeof kind === 'string' ? kind : 'normal';
@@ -873,28 +964,31 @@ export async function createFieldView(host, options = {}) {
     camOpts = { ...o };
     // the field actually shown (a 'prep' camera on the boss rows is the Final Assault prep: boss field built / drawn)
     const vk = viewKind(camKind, camOpts);
+    if (mode === 'prep' && (vk === 'bossPrep') !== (prevView === 'bossPrep')) {
+      syncStageToMode();
+    }
     if (vk === 'prep') setPrepField(IDENTITY);
     else if (vk === 'bossPrep') setPrepField(bossPrepField(camOpts.side === 'R' ? 'R' : 'L'));
     const target = targetCamera(camKind, camOpts);
-    const rest = restView(vk);
+    camStage = stageRec; camStageKey = stageFrameKey(stageRec);
+    const rest = restView(vk, tiles.stage);
     const focus = camRect();
     board3d?.setFocus(focus);
     camMs = Number.isFinite(o.ms) && o.ms >= 0 ? o.ms : (vk === 'pen' || prevView === 'pen' ? PEN_CAMERA_MS : CAMERA_MS);
     if (o.instant || camMs === 0 || mode === 'idle' && !camTo) {
       board3d?.setArea(rest.area);
-      baseCam = target; applyUserZoom();
-      camFrom = camTo = null;
+      cam = target; camFrom = camTo = null;
       tiles.setView(rest.band, focus, rest.field);
       setPenHidden(!rest.pen);
       setLeaderHidden(!rest.leader);
       pendingView = null;
     } else {
-      camFrom = baseCam.clone();
+      camFrom = cam.clone();
       camTo = target;
       camT0 = performance.now();
       // keep both fields drawn (and lit) while the camera flies between them; the pen as flightView says (a flight from
       // the prep camera into a battle drops it at once)
-      const fly = flightView(prevView, vk);
+      const fly = flightView(prevView, vk, tiles.stage);
       tiles.setView(fly.band, focus, fly.field);
       board3d?.setArea(fly.area);
       setPenHidden(!fly.pen);
@@ -913,9 +1007,16 @@ export async function createFieldView(host, options = {}) {
     if (next.kind === prepXf.kind && next.side === prepXf.side) return;
     prepXf = next;
     if (mode !== 'prep') return;
+    held.clear();
+    pending.clear();
+    if (dragState) { drag.reset(); endDragVisual(false); }
     if (lastPrep) setPrep(lastPrep.ps, lastPrep.o);
     for (const e of prepPieces) {
       const v = views.get(e.key);
+      if (v?._home) {
+        v._tween = null;
+        v.setWorld(v._home.x, v._home.y, v._home.z);
+      }
       if (e.area === 'board' && v && typeof v.setDir === 'function') v.setDir(prepXf.dirToDisp(pieceDirOf(e.piece) || 'RIGHT'));
     }
     for (const [group, req] of hlReq) drawHighlight(req.tiles, req.style, group);
@@ -927,13 +1028,10 @@ export async function createFieldView(host, options = {}) {
     if (!camTo) return;
     const k = camMs > 0 ? Math.min(1, (now - camT0) / camMs) : 1;
     const e = easeInOutCubic(k);
-    // the flight interpolates the framing cameras (camFrom → camTo, both without the user zoom); the pinch state
-    // re-wraps the result every frame, so zooming during a flight rides on top of it
-    baseCam = lerpCamera(camFrom, camTo, e, baseCam === camFrom || baseCam === camTo ? new Camera() : baseCam);
-    applyUserZoom();
+    if (!cam || cam === camFrom) cam = new Camera();
+    lerpCamera(camFrom, camTo, e, cam);
     if (k >= 1) {
-      baseCam = camTo; applyUserZoom();
-      camFrom = camTo = null;
+      cam = camTo; camFrom = camTo = null;
       if (pendingView) {
         tiles.setView(pendingView.band, pendingView.focus, pendingView.field);
         board3d?.setArea(pendingView.area);
@@ -969,12 +1067,77 @@ export async function createFieldView(host, options = {}) {
 
   // ---- stage ----------------------------------------------------------------------------------------------
 
-  function setStage(st) {
+  /**
+   * Use a stage on the board. `stageRect` — the battle's arena rect (`m.field.stageRect`, 第三期): the match decides which
+   * region(s) the field of this battle is (one player's region, the boss region, or two regions' union for 联手) and the
+   * client only projects THAT rect (shared/regions.js stageForField, re-exported by render/stageView.js). Without it — every
+   * 第一/第二期 battle and the whole lobby/prep of an old version — the per-seat 19 × 21 projection of before applies.
+   */
+  /** The arena stage id behind a cut-out one: `cropStage`/`regionStage` name theirs `<arena>@crop` / `<arena>@r<id>`. */
+  function arenaStageId(id) {
+    return String(id || '').replace(/@(crop|r\d+)$/, '');
+  }
+
+  /**
+   * Re-project the arena stage for the mode we are in — the board's stage is a function of the mode, not of the last call:
+   * prep draws the field layout (a composite stage projected into 19 × 21, board rows 9–12), a battle draws the match's crop.
+   * Idempotent: a stage already shaped for this mode is left alone. Returns true when it re-projected.
+   */
+  function syncStageToMode() {
+    if (!stageRec || destroyed) return false;
+    const id = arenaStageId(stageRec.id);
+    const arena = id ? (mode === 'prep' && prepArena?.id === id ? prepArena : data.stage(id)) : null;
+    if (!arena) return false;
+    const syncView = () => {
+      const vk = viewKind(camKind, camOpts);
+      tiles.setView(bandFor(vk, stageRec), camRect(), fieldRows(vk, stageRec));
+    };
+    if (mode === 'prep') {
+      const bossPrep = viewKind(camKind, camOpts) === 'bossPrep';
+      const bossRect = bossPrep ? regionsOf(arena)?.find(region => region.role === 'boss')?.rect : null;
+      const frame = stageRec.sceneFrame?.rect;
+      const sameBoss = bossRect && frame && bossRect.every((value, i) => value === frame[i]);
+      const projectedPrep = !isCompositeStage(arena) || stageRec.previewPen;
+      if (sameBoss || !bossRect && isFieldStage(stageRec) && projectedPrep) { syncView(); return false; }
+      const done = setStage(arena, bossRect, mySeat);
+      syncView();
+      return done;
+    }
+    if (mode === 'battle') {
+      // the battle crop is set by enterBattle (it knows the match's stageRect); re-produce its ballast only if the board is
+      // still a prep board
+      if (!isFieldStage(stageRec)) return false;
+      return setStage(arena, battleStageRect, battleSeat ?? mySeat);
+    }
+    return false;
+  }
+
+  function setStage(st, stageRect = mode === 'battle' ? battleStageRect : null,
+    seat = mode === 'battle' ? battleSeat ?? mySeat : mySeat) {
     if (!st || typeof st !== 'object' || !Array.isArray(st.rows)) return false;
+    // 第三期: wide battles use the match's arena cut. Prep and normal battles use the seat's field projection.
+    if (isCompositeStage(st) && (mode !== 'battle' || arguments.length === 1)) prepArena = st;
+    if (!stageRect && mode === 'prep' && viewKind(camKind, camOpts) === 'bossPrep') {
+      stageRect = regionsOf(st)?.find(region => region.role === 'boss')?.rect ?? null;
+    }
+    st = stageForViewAt(st, { seat, stageRect, battle: mode === 'battle' && !battleMeta?.prep });
+    cannonMarks.clear();
+    for (const tile of concealTiles) tile.handle?.kill();
+    concealTiles = [];
+    concealWarmTier = null;
+    for (const [r, row] of (st?.rows || []).entries()) {
+      for (let c = 0; c < row.length; c++) {
+        if (st.tiles?.[row[c]]?.tileKey === 'tile_duel_grassland') concealTiles.push({ r, c, handle: null });
+      }
+    }
     stageRec = st;
     tiles.setStage(st);
-    tiles.setBattleRect(mode === 'battle' && battleMeta ? battleMeta.rect : null);
-    if (board3d) { board3d.setStage(st); board3d.setBattleRect(mode === 'battle' && battleMeta ? battleMeta.rect : null); useOfficialScene(st); }
+    { // the drawn rows / active field follow the stage that is now on the board (a 7 × 20 crop is not a 19-row field)
+      const vk = viewKind(camKind, camOpts);
+      tiles.setView(bandFor(vk, st), camRect(), fieldRows(vk, st));
+    }
+    tiles.setBattleRect(mode === 'battle' && battleMeta && !battleMeta.prep ? battleMeta.rect : null);
+    if (board3d) { board3d.setStage(st); board3d.setBattleRect(mode === 'battle' && battleMeta && !battleMeta.prep ? battleMeta.rect : null); useOfficialScene(st); }
     tiles.project(cam, true);
     // a pen laid out before the stage arrived (setPrep / a scouting board first) used the default zones and the old
     // tile heights: lay it out again on this stage
@@ -983,6 +1146,18 @@ export async function createFieldView(host, options = {}) {
   }
 
   // ---- views ----------------------------------------------------------------------------------------------
+
+  function changeAppearance(id, previousSkin, nextSkin) {
+    if (previousSkin !== nextSkin) {
+      const previous = views.get(id);
+      if (previous) wiring.release(previous);
+      wiring.keyCache.delete(id);
+      wiring.skills.units.delete(id);
+      wiring.talents.units.delete(id);
+      wiring.funnels.units.delete(id);
+    }
+    dropView(id);
+  }
 
   function dropView(key) {
     const v = views.get(key);
@@ -1007,7 +1182,7 @@ export async function createFieldView(host, options = {}) {
       const rec = data.item(piece.id);
       const tier = rec?.tier || piece.tier || 1;
       const url = assets.itemIcon ? assets.itemIcon(rec ? { trapId: rec.trapId, iconId: rec.iconId } : piece.id) : null;
-      return { kind: 'item', defId: piece.id, icon: url, color: (piece.golden || rec?.isGolden) ? 0xffc600 : TIER_COLORS[tier] || TIER_COLORS[1] };
+      return { kind: 'item', defId: piece.id, trapId: rec?.trapId, tier, golden: !!(piece.golden || rec?.isGolden), icon: url, color: (piece.golden || rec?.isGolden) ? 0xffc600 : TIER_COLORS[tier] || TIER_COLORS[1] };
     }
     if (kind === 'token') {
       const rec = data.token(piece.id);
@@ -1024,7 +1199,6 @@ export async function createFieldView(host, options = {}) {
     return {
       kind: 'op', side: 'ally', defId: piece.id,
       spine: rec?.assets?.spine || rec?.charId || null, avatar: rec?.assets?.avatar || rec?.charId || null,
-      skin: piece.skin || null,
       tier: chess?.tier || piece.tier || 1, golden: !!(piece.golden || chess?.isGolden), dir,
       // 皮肤 (docs/SKINS.md): the appearance this player chose for the piece's operator. It rides on the piece itself
       // (server/match/player/views.js pieceView) — the prep board, the hand and the 临时整备区 used to ignore it and draw
@@ -1038,17 +1212,35 @@ export async function createFieldView(host, options = {}) {
 
   /** Board-space direction → the direction drawn (mirrored on the right half of the Final Assault prep). */
   function dispDir(d) { return d ? prepXf.dirToDisp(d) : d; }
+  function onBossBench() {
+    return prepXf.kind === 'bossPrep' && !!stageRec?.fromRegion && !!stageRec.sceneFrame
+      && Array.isArray(lastPrep?.ps?.hand);
+  }
+  function prepTile(row, col) {
+    if (onBossBench()) return bossBenchTile(prepXf, row, col, lastPrep.ps.hand.length);
+    const tile = prepBenchTile(stageRec, row, col, lastPrep?.ps?.hand?.length ?? GUICHENG_HAND_SIZE);
+    return prepXf.toDisp(tile.row, tile.col);
+  }
   /** Board-space tile → world point of its top (the prep field transform applied). */
   function boardWorld(row, col, bench = false) {
-    const d = prepXf.toDisp(row, col);
-    return { x: d.col, y: d.row, z: bench ? TILE_H.bench : heightAt(d.row, d.col) };
+    const d = prepTile(row, col);
+    const height = heightAt(Math.round(d.row), Math.round(d.col));
+    if (onBossBench() && (row === GEO.HAND_ROW || row === GEO.TEMP_ROW)) return { x: d.col, y: d.row, z: height };
+    const extra = row === GEO.HAND_ROW && col >= 10;
+    return { x: d.col, y: d.row, z: bench && !extra ? TILE_H.bench : Math.max(extra ? TILE_H.bench : 0, height) };
   }
   /** The tile under a canvas point in BOARD space (null off-grid; an impossible tile off the player's half). */
   function pickBoardTile(x, y) {
-    const t = pickTile(cam, x, y, heightAt, tiles.levels);
-    if (!t || prepXf === IDENTITY) return t;
-    const b = prepXf.toBoard(t.row, t.col);
-    return b ? { ...t, row: b.row, col: b.col } : { row: -1, col: -1, x: t.x, y: t.y };
+    const t = pickTile(cam, x, y, heightAt, tiles.levels, tiles.grid.length, tiles.grid[0].length);
+    if (!t) return null;
+    if (mode === 'prep' && !onBossBench()) {
+      const slot = pickBenchSlot(stageRec, t, lastPrep?.ps?.hand?.length ?? GUICHENG_HAND_SIZE);
+      if (slot) return { ...t, ...slot };
+      if (t.row === GEO.HAND_ROW || t.row === GEO.TEMP_ROW) return { ...t, row: -1, col: -1 };
+    }
+    const b = onBossBench() ? pickBossNative(prepXf, t, lastPrep.ps.hand.length) : prepXf.toBoard(t.row, t.col);
+    if (!b) return { row: -1, col: -1, x: t.x, y: t.y };
+    return { ...t, row: b.row, col: b.col };
   }
 
   function slotWorld(p) {
@@ -1062,8 +1254,27 @@ export async function createFieldView(host, options = {}) {
   function setPrep(ps, options) {
     if (destroyed) return false;
     const o = options && typeof options === 'object' ? options : {};
-    if (mode !== 'prep') enterPrepMode();
-    lastPrep = { ps, o };
+    const seatBefore = mySeat;
+    if (Number.isInteger(ps?.seat)) mySeat = ps.seat;
+    else if (Number.isInteger(o.seat)) mySeat = o.seat;
+    if (mode !== 'prep') {
+      enterPrepMode();
+      pendingView = null;
+    }
+    // the prep board is the field layout: never the battle's crop (round 2's black prep board)
+    let changed = syncStageToMode();
+    // a 第三期 board projected before the seat was known (a reconnect builds the view first) is another seat's region:
+    // project the arena again for this seat (syncStageToMode keeps an already-projected field as it is)
+    if (!changed && mySeat !== seatBefore) changed = reprojectPrepArena();
+    if (changed && (camKind === 'prep' || camKind === 'bossPrep')) {
+      setCamera(camKind, { ...camOpts, instant: true });
+    }
+    const fieldKey = `${stageRec?.id}|${stageRec?.region}|${prepXf.kind}|${prepXf.side}`;
+    if (lastPrep && lastPrep.fieldKey !== fieldKey) {
+      held.clear(); pending.clear();
+      if (dragState) { drag.reset(); endDragVisual(false); }
+    }
+    lastPrep = { ps, o, fieldKey };
     editable = !!o.editable;
     canPlaceFn = typeof o.canPlace === 'function' ? o.canPlace : null;
     drag.setCanPlace(canPlaceFn ? adaptCanPlace(canPlaceFn) : null);
@@ -1123,7 +1334,7 @@ export async function createFieldView(host, options = {}) {
       // when it was built (render/units.js `_modelEntry` reads it once) — so a changed skin rebuilds the piece. It is
       // appended after the template rather than folded into it because that exact line is pinned verbatim by
       // test/ui/standin-ui.test.js (a 补位 test this change does not belong to).
-      const sig = `${info.kind}|${info.defId}|${info.golden ? 1 : 0}|${info.spine || ''}` + (info.skin ? `|${info.skin}` : '');
+      const sig = `${info.kind}|${info.defId}|${info.golden ? 1 : 0}|${info.spine || info.trapId || ''}` + (info.skin ? `|${info.skin}` : '');
       let v = views.get(key);
       if (v && v._sig !== sig) { dropView(key); v = null; }
       const w = slotWorld(e);
@@ -1151,7 +1362,12 @@ export async function createFieldView(host, options = {}) {
       } else {
         const prevHome = v._home;
         const moved = !prevHome || prevHome.x !== w.x || prevHome.y !== w.y || prevHome.z !== w.z;
-        if (dragState && dragState.key === key) {
+        if (v._prepFieldKey !== fieldKey) {
+          pending.delete(key);
+          v._tween = null;
+          v.setWorld(w.x, w.y, w.z);
+          v.lift = 0;
+        } else if (dragState && dragState.key === key) {
           dragState.home = w;                       // being dragged: only its home slot changes
         } else if (pending.has(key) && !moved && !splitLanded(e, pending.get(key).board, list)) {
           // dropped, but this state predates the server applying the move: stay at the drop target
@@ -1167,6 +1383,7 @@ export async function createFieldView(host, options = {}) {
         const was = prevAt.get(e.uid);
         if (was && e.area === 'board' && (was.area !== 'board' || was.row !== e.row || was.col !== e.col) && !(dragState && dragState.key === key)) landPiece(v, 'board');
       }
+      v._prepFieldKey = fieldKey;
       v._home = w;
       v.dimmed = false;
       if (info.kind === 'item' && v.setIcon) v.setIcon(info.icon); // an icon the manifest named late (onAssets)
@@ -1186,8 +1403,9 @@ export async function createFieldView(host, options = {}) {
       const dir = prepXf.dirToDisp(u.dir);
       return { unit: u, display: { ...u, x: p.col, y: p.row, dir, facing: dir === 'LEFT' ? -1 : 1 } };
     }).filter(Boolean) : [];
-    const mate = prepXf.kind === 'bossPrep' && src.bossMate && Array.isArray(src.bossMate.units) ? src.bossMate.units : [];
-    syncReadOnlyPrepUnits([...prepMapChars.map((e) => e.display), ...mate.map(u => ({ ...u, ...handUnitPoint(u, src.bossMate?.side) }))]);
+    prepMateUnits = prepXf.kind === 'bossPrep' && Array.isArray(src.bossMate?.units)
+      ? src.bossMate.units.filter(u => u?.ownerId === src.bossMate.playerId) : [];
+    syncReadOnlyPrepUnits([...prepMapChars.map((e) => e.display), ...prepMateUnits]);
     prepPieces = list.filter((e) => e.key && views.has(e.key));
     if (nativeSelection()) for (const piece of prepPieces) {
       const info = views.get(piece.key)?.info;
@@ -1195,6 +1413,7 @@ export async function createFieldView(host, options = {}) {
         selectedFx.warm(packSkill({info, skillIndex: info.diy.skillIndex}, ctx.lookupDef), info.skin);
       }
     }
+    warmPrepSkills();
     if (dragState && !views.has(dragState.key)) { drag.reset(); endDragVisual(false); }
     holdScene(false); // the prep pieces reference their models now (a battle's hold ends here)
     return true;
@@ -1269,7 +1488,8 @@ export async function createFieldView(host, options = {}) {
       if (v) continue;
       v = new UnitView(ctx, { ...info, maxHp: 1 }, { prep: true });
       v._sig = sig;
-      v.setWorld(info.x, info.y, heightAt(info.y, info.x));
+      const onBench = u.area === 'hand' || u.area === 'temp';
+      v.setWorld(info.x, info.y, onBench ? TILE_H.bench : heightAt(info.y, info.x));
       if (info.dir && typeof v.setDir === 'function') v.setDir(info.dir);
       v._showFacing = true;
       if (v.setItems && Array.isArray(info.items) && info.items.length) {
@@ -1327,9 +1547,9 @@ export async function createFieldView(host, options = {}) {
     penList = sig ? list : null;
     if (!sig) return;
     // the leader with a spawn tile stands on the boss field (setLeader), not in the pen
-    const stands = leaderStands(list, (k) => data.enemy(k)?.hitArea ?? null, hitTiles);
-    setLeader(stands);
-    const pen = layoutPen(list.filter(e=>!stands.some(s=>s.entry===e)), { stage: stageRec });
+    const stand = leaderStand(list, (k) => data.enemy(k)?.hitArea ?? null, (x, y, area) => hitTiles(x, y, area, tiles.grid.length, tiles.grid[0].length));
+    setLeader(stand);
+    const pen = layoutPen(stand ? list.filter((e) => e !== stand.entry) : list, { stage: stageRec });
     for (const f of pen.figures) {
       const rec = data.enemy(f.enemyKey);
       const rank = rec?.rank;
@@ -1374,36 +1594,50 @@ export async function createFieldView(host, options = {}) {
    * The round's leader standing on the boss field in the Final Assault / Hidden Core prep (`stand`: prepfield.js
    * leaderStand; see the header) or none. Kept while the same leader stands on the same tile.
    */
-  function setLeader(stands) {
-    const key=stands.map(s=>`${s.entry.enemyKey}@${s.row},${s.col}`).join('|');
-    if(leaders.map(s=>s.key).join('|')===key)return;
+  function setLeader(stand) {
+    const key = stand ? `${stand.entry.enemyKey}@${stand.row},${stand.col}` : null;
+    if ((leader ? leader.key : null) === key) return;
     clearLeader();
-    for(const [i,stand] of stands.entries()){
-      const k=stand.entry.enemyKey,rec=data.enemy(k);
-      const same=stands.filter(s=>s.row===stand.row&&s.col===stand.col),index=same.indexOf(stand);
-      // Separate overlapping PREVIEW models only; simulation routes and target tiles are unchanged.
-      const drawCol=stand.col+(same.length>1?(index-(same.length-1)/2)*3.2:0);
-      const v=new UnitView(ctx,{id:'leader:'+i+':'+k,kind:'enemy',side:'enemy',defId:k,enemyKey:k,preview:true,name:rec?.name||k,tier:3,golden:false,
-        spine:rec?.spine||k,avatar:rec?.iconId||rec?.avatar||k,x:drawCol,y:stand.row,facing:-1,maxHp:1,boss:true});
-      v.setWorld(drawCol,stand.row,heightAt(stand.row,stand.col));v.fadeIn=0;
-      leaders.push({key:`${k}@${stand.row},${stand.col}`,view:v,stand,area:rec?.hitArea??null});
-      if(leaderHidden)hidePenView(v,true);
-    }
-    leader=leaders[0]||null;faceLeader();syncLeaderHits();
+    if (!stand) return;
+    const k = stand.entry.enemyKey;
+    const rec = data.enemy(k);
+    // not a prep view: a boss shows its HP bar (full: the round has not begun)
+    const v = new UnitView(ctx, {
+      id: 'leader:' + k, kind: 'enemy', side: 'enemy', defId: k, enemyKey: k, preview: true, name: rec?.name || k, tier: 3, golden: false,
+      spine: rec?.spine || k, avatar: rec?.iconId || rec?.avatar || k, x: stand.col, y: stand.row, facing: -1, maxHp: 1, boss: true,
+    });
+    v.setWorld(stand.col, stand.row, heightAt(stand.row, stand.col));
+    v.fadeIn = 0;
+    leader = { key, view: v, stand, area: rec?.hitArea ?? null };
+    faceLeader();
+    if (leaderHidden) hidePenView(v, true);
+    syncLeaderHits();
   }
-  function faceLeader(){for(const item of leaders)item.view.visFacing=prepXf.side==='R'?1:-1;}
-  function clearLeader(){for(const item of leaders){try{item.view.destroy();}catch{}}leaders=[];leader=null;syncLeaderHits();}
-  function setLeaderHidden(hidden){leaderHidden=!!hidden;for(const item of leaders)hidePenView(item.view,leaderHidden);syncLeaderHits();}
-  function syncLeaderHits(){
-    if(!tiles)return;
-    const on=leaders.length&&!leaderHidden&&mode==='prep'&&prepXf.kind==='bossPrep'&&[...hlReq.keys()].some(g=>RANGE_GROUPS.has(g));
-    if(on)tiles.setHighlights(leaders.flatMap(item=>item.stand.tiles),LEADER_HIT_STYLE,LEADER_HIT_STYLE.group);
+  /** The leader faces the player's half of the boss field (left half → left) [ASSUMED look]. */
+  function faceLeader() { if (leader) leader.view.visFacing = prepXf.side === 'R' ? 1 : -1; }
+  function clearLeader() {
+    if (!leader) return;
+    try { leader.view.destroy(); } catch { /* ignore */ }
+    leader = null;
+    syncLeaderHits();
+  }
+  function setLeaderHidden(hidden) {
+    leaderHidden = !!hidden;
+    if (leader) hidePenView(leader.view, leaderHidden);
+    syncLeaderHits();
+  }
+  /** The leader's hit tiles in red while an operator's range preview shows in the boss-field prep (LEADER_HIT_STYLE). */
+  function syncLeaderHits() {
+    if (!tiles) return;
+    const on = !!leader && !leaderHidden && mode === 'prep' && prepXf.kind === 'bossPrep' && [...hlReq.keys()].some((g) => RANGE_GROUPS.has(g));
+    if (on) tiles.setHighlights(leader.stand.tiles, LEADER_HIT_STYLE, LEADER_HIT_STYLE.group);
     else tiles.clearHighlights(LEADER_HIT_STYLE.group);
   }
-  function leaderAt(x,y){
-    if(leaderHidden)return null;
-    const units=leaders.map(item=>pickUnitOf(item.view,true,item.area)).filter(Boolean);
-    const hit=pickBattle(units,groundTile(x,y),x,y);return hit?.ref||null;
+  /** The leader under a canvas point (its drawn body or hit area, like a battle enemy), or null. */
+  function leaderAt(x, y) {
+    if (!leader || leaderHidden) return null;
+    const u = pickUnitOf(leader.view, true, leader.area);
+    return u && pickBattle([u], groundTile(x, y), x, y) ? leader.view : null;
   }
 
   /** The pen enemy under a canvas point: a figure on the tile under it (render/pick.js; ≤ 3 idle per pen tile). */
@@ -1424,19 +1658,41 @@ export async function createFieldView(host, options = {}) {
 
   /** The display tile under a canvas point (raised tops first) and the point on its top (world x, y), or null. */
   function groundTile(x, y) {
-    const t = pickTile(cam, x, y, heightAt, tiles.levels);
+    const t = pickTile(cam, x, y, heightAt, tiles.levels, tiles.grid.length, tiles.grid[0].length);
     return t ? { row: t.row, col: t.col, x: t.x, y: t.y } : null;
   }
 
   /** The prep piece under a canvas point: the one on the tile under it (render/pick.js; board, bench and temp rows). */
   function pieceAt(x, y) {
-    if (mode !== 'prep') return null;
+    if (mode !== 'prep' || mateUnitAt(x, y)) return null;
     const units = [];
     for (const e of prepPieces) {
       const u = pickUnitOf(views.get(e.key));
       if (u) { u.entry = e; units.push(u); }
     }
-    const best = pickOnTile(units, groundTile(x, y))?.entry;
+    const slot = pickBoardTile(x, y);
+    let best;
+    if (slot?.row === GEO.HAND_ROW) best = prepPieces.find(e => e.area === 'hand' && e.idx === slot.col);
+    else if (slot?.row === GEO.TEMP_ROW) best = prepPieces.find(e => e.area === 'temp' && e.idx === slot.col - GEO.TEMP_C0);
+    else best = pickOnTile(units, groundTile(x, y))?.entry;
+    if (!best) {
+      if (onBossBench()) {
+        const point = cam.unproject(x, y, TILE_H.bench);
+        const origin = prepXf.toDisp(GEO.HAND_ROW, 0).col;
+        if (point && (prepXf.mirror ? origin - point.x : point.x - origin) >= 9.5) return null;
+      }
+      // A hand / 整备区 piece is drawn ABOVE its slot (pieceScreenRect covers the whole body, head included), so a press on
+      // the body — not exactly on the slot's tile — has to take the piece too: the nearest drawn hand/temp body whose box
+      // holds the point. Board pieces keep the by-tile rule of above (their feet are on the tile).
+      const boxes = [];
+      for (const e of prepPieces) {
+        if (e.area !== 'hand' && e.area !== 'temp') continue;
+        const v = views.get(e.key);
+        if (!v || v.destroyed || !v.placed) continue;
+        boxes.push({ entry: e, box: v.bounds() });
+      }
+      best = nearestBody(boxes, x, y);
+    }
     if (!best) return null;
     return { uid: best.uid, kind: best.piece.kind, id: best.piece.id, area: best.area, idx: best.idx, row: best.row, col: best.col, piece: best.piece, draggable: true };
   }
@@ -1450,6 +1706,26 @@ export async function createFieldView(host, options = {}) {
       if (u) { u.unit = e.unit; units.push(u); }
     }
     return pickOnTile(units, groundTile(x, y))?.unit || null;
+  }
+
+  /** Teammate figures may open a detail card but never become a drag or strategy target. */
+  function mateUnitAt(x, y) {
+    if (!prepMateUnits.length) return null;
+    const units = [];
+    const boxes = [];
+    for (const info of prepMateUnits) {
+      const v = views.get(`m:${info.uid}`);
+      if (info.area === 'hand' || info.area === 'temp') {
+        if (v?.placed && !v.destroyed) boxes.push({ entry: info, box: v.bounds() });
+      } else {
+        const unit = pickUnitOf(v);
+        if (unit) { unit.unit = info; units.push(unit); }
+      }
+    }
+    const tile = groundTile(x, y);
+    // Do not let a teammate's sprite bounds intercept clicks on an own tile.
+    if (tile && prepXf.toBoard(tile.row, tile.col)) return null;
+    return pickOnTile(units, tile)?.unit ?? nearestBody(boxes, x, y) ?? null;
   }
 
   const drag = createDragController({
@@ -1496,7 +1772,10 @@ export async function createFieldView(host, options = {}) {
     const range = RANGE_GROUPS.has(key) || style === 'range';
     let t = tilesToDisp(IDENTITY, list);
     if (range) t = t.filter(([r]) => r !== GEO.HAND_ROW && r !== GEO.TEMP_ROW);
-    if (mode === 'prep' && prepXf !== IDENTITY) t = tilesToDisp(prepXf, t);
+    if (mode === 'prep') {
+      if (range && prepXf !== IDENTITY) t = tilesToDisp(prepXf, t);
+      else if (!range) t = t.map(([r, c]) => prepTile(r, c)).filter(tile => Number.isInteger(tile.col));
+    }
     tiles.setHighlights(t, style, key, { stripes: range && key !== 'rangeStand' && !board3d });
   }
   function clearHl(group) {
@@ -1509,17 +1788,15 @@ export async function createFieldView(host, options = {}) {
     const fn = canPlaceFn ? adaptCanPlace(canPlaceFn) : null;
     if (!fn) return [];
     const out = [];
-    const F = geoNow().FIELD;
+    const F = GEO.FIELD;
     for (let r = F.r0; r <= F.r1; r++) for (let c = F.c0; c <= F.c1; c++) {
       try { if (fn(piece, r, c, { area: 'board', row: r, col: c })) out.push([r, c]); } catch { /* illegal */ }
     }
-    for (let i = 0; i < GEO.HAND_SIZE; i++) {
-      try { if (fn(piece, GEO.HAND_ROW, i, { area: 'hand', idx: i })) { const h = handTile(i); out.push([h.row, h.col]); } } catch { /* illegal */ }
+    for (let i = 0; i < (lastPrep?.ps?.hand?.length ?? 10); i++) {
+      try { if (fn(piece, GEO.HAND_ROW, i, { area: 'hand', idx: i })) out.push([GEO.HAND_ROW, i]); } catch { /* illegal */ }
     }
     return out;
   }
-
-  let lastPtrType = 'mouse';
 
   function startDragVisual(p) {
     const key = 'p:' + p.uid;
@@ -1530,6 +1807,7 @@ export async function createFieldView(host, options = {}) {
     v._tween = null;
     const t = pieceTile(p.piece);
     if (t) drawHighlight([[t.row, t.col]], 'hover', 'dragFrom');
+    drawHighlight(legalTiles(p.piece), 'legal', 'legal');
   }
 
   function moveDragVisual(p) {
@@ -1539,7 +1817,7 @@ export async function createFieldView(host, options = {}) {
     // a unit over a legal drop target — the tile under the pointer, on the board or the bench (render/drag.js
     // dragStandTile) — stands on it, lifted, as in the official deploy drag (the owner's recording of 2026-10-09): the
     // world point the drop tween goes to (boardWorld, the prep field transform applied), set at once, no tween
-    const stand = null; // deploy feel: follow the pointer smoothly (no tile snapping)
+    const stand = item ? null : dragStandTile(p);
     if (stand) {
       const w = boardWorld(stand.row, stand.col, stand.bench);
       v.x = w.x; v.y = w.y; v.z = w.z;
@@ -1548,27 +1826,22 @@ export async function createFieldView(host, options = {}) {
       // DRAG_HOLD_TILES of its own px per tile below it (the scale at the pointer's ground, refined once at the feet), an
       // item plate centred on it
       const g = cam.unproject(p.x, p.y, 0);
-      const hold = item ? 0 : (lastPtrType === 'touch' ? DRAG_HOLD_TILES : 0.12);
+      const hold = item ? 0 : DRAG_HOLD_TILES;
       const s0 = g ? cam.scaleAt(g.x, g.y, 0) : cam.scale;
-      const t = pickTile(cam, p.x, p.y + hold * s0, heightAt, tiles.levels);
+      const t = pickTile(cam, p.x, p.y + hold * s0, heightAt, tiles.levels, tiles.grid.length, tiles.grid[0].length);
       const z = t ? heightAt(t.row, t.col) : 0;
-      const up = item ? z : z + (v.lift || 0) + (v.hover || 0);
+      const up = z + (v.lift || 0) + (item ? 0 : v.hover || 0);
       let w = cam.unproject(p.x, p.y + hold * s0, up);
       if (w && hold) w = cam.unproject(p.x, p.y + hold * cam.scaleAt(w.x, w.y, up), up) || w;
       if (w) {
-        // Follow the pointer 1:1. A low-pass here (the former `_follow` easing) is a
-        // constant input delay: the model trails a moving pointer by ~45 ms, which reads
-        // as sticky / not-attached-to-the-hand even at a locked frame rate.
         v.x = Math.max(-1, Math.min(21, w.x));
         v.y = Math.max(-1, Math.min(19, w.y));
         v.z = z;
       }
     }
     // the drop target (p.target, highlighted) is the tile under the pointer
-    if (p.target && p.target.area !== 'temp') {
-      const h = p.target.area === 'hand' ? handTile(p.target.idx) : null;
-      const r = h ? h.row : p.target.row;
-      const c = h ? h.col : p.target.col;
+    if (p.target && (p.target.area !== 'temp' || lastPrep?.ps?.tempStorage)) {
+      const { row: r, col: c } = pieceTile(p.target);
       drawHighlight([[r, c]], p.legal ? 'target' : 'illegal', 'dragTarget');
     } else clearHl('dragTarget');
   }
@@ -1577,10 +1850,9 @@ export async function createFieldView(host, options = {}) {
     if (!dragState) return;
     const v = dragState.view;
     const t = p.target;
-    if (t && (t.area === 'board' || t.area === 'hand')) {
-      const h = t.area === 'hand' ? handTile(t.idx) : null;
-      const row = h ? h.row : t.row, col = h ? h.col : t.col;
-      const w = boardWorld(row, col, t.area === 'hand');
+    if (t && (t.area === 'board' || t.area === 'hand' || t.area === 'temp')) {
+      const { row, col } = pieceTile(t);
+      const w = boardWorld(row, col, t.area !== 'board');
       v._tween = { fx: v.x, fy: v.y, fz: v.z, tx: w.x, ty: w.y, tz: w.z, t: 0 };
       pending.set(dragState.key, { t: performance.now(), view: v, board: t.area === 'board' ? { row, col } : null });
     } else {
@@ -1610,7 +1882,6 @@ export async function createFieldView(host, options = {}) {
 
   function evPayload(e) {
     const p = canvasPoint(e);
-    lastPtrType = e.pointerType || lastPtrType;
     return { pointerId: e.pointerId, pointerType: e.pointerType, button: e.button, x: p.x, y: p.y, clientX: e.clientX, clientY: e.clientY };
   }
 
@@ -1643,9 +1914,9 @@ export async function createFieldView(host, options = {}) {
     emit('tileClick', { row: t.row, col: t.col, button: e.button, clientX: e.clientX, clientY: e.clientY });
   }
 
-  // Touch taps on the field resolve on release, so the first finger of a pinch does not open a unit / terrain panel.
-  let touchTap = null;
-  const fieldTap = (ev, e) => {
+  const emitCanvasTap = (e) => {
+    if (destroyed) return;
+    const ev = evPayload(e);
     if (mode === 'battle') {
       const v = battleUnitAt(ev.x, ev.y);
       if (v) {
@@ -1660,7 +1931,12 @@ export async function createFieldView(host, options = {}) {
       else emitTileClick(ev, e);
       return;
     }
-    // (drag starts in onPointerDown, outside battle)
+    const mate = mateUnitAt(ev.x, ev.y);
+    if (mate) {
+      emit('pieceClick', { unit: mate, unitId: null, uid: null, button: e.button,
+        detail: true, clientX: e.clientX, clientY: e.clientY });
+      return;
+    }
     const mapChar = mapCharAt(ev.x, ev.y);
     if (mapChar) {
       emit('pieceClick', { unit: mapChar, unitId: null, uid: mapChar.uid, prepMapChar: true,
@@ -1675,16 +1951,24 @@ export async function createFieldView(host, options = {}) {
     emitTileClick(ev, e);
   };
   const onPointerDown = (e) => {
-    if (destroyed || (e.pointerType === 'touch' && pinchActive)) return;
+    if (destroyed || (mode !== 'prep' && mode !== 'battle')) return;
     const ev = evPayload(e);
-    if (mode !== 'battle' && drag.pointerDown(ev)) { try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
-    if (e.pointerType === 'touch') { touchTap = { pointerId: e.pointerId, x: ev.x, y: ev.y, mode }; return; }
-    fieldTap(ev, e);
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    if (cameraGestures.down(e.pointerId, ev.x, ev.y, false)) {
+      pendingCameraTaps.clear();
+      drag.pointerCancel(ev);
+      drag.reset();
+      if (dragState) endDragVisual(false);
+      return;
+    }
+    if (mode === 'prep' && drag.pointerDown(ev)) return;
+    cameraGestures.points.get(e.pointerId).panAllowed = true;
+    pendingCameraTaps.set(e.pointerId, e);
   };
   const onPointerMove = (e) => {
-    if (destroyed || (e.pointerType === 'touch' && pinchActive)) return;
+    if (destroyed) return;
     const ev = evPayload(e);
-    if (touchTap?.pointerId === e.pointerId && Math.hypot(ev.x - touchTap.x, ev.y - touchTap.y) > 10) touchTap = null;
+    if (cameraGestures.move(e.pointerId, ev.x, ev.y)) { pendingCameraTaps.clear(); return; }
     if (mode === 'battle') {
       if (e.pointerType === 'touch') return;
       const v = battleUnitAt(ev.x, ev.y);
@@ -1698,82 +1982,30 @@ export async function createFieldView(host, options = {}) {
     drag.pointerMove(ev);
   };
   const onPointerUp = (e) => {
-    const ev = evPayload(e);
-    const tap = touchTap?.pointerId === e.pointerId ? touchTap : null;
-    if (tap) touchTap = null;
-    if (!destroyed && !(e.pointerType === 'touch' && pinchActive)) {
-      if (mode !== 'battle') drag.pointerUp(ev);
-      if (tap && tap.mode === mode && Math.hypot(ev.x - tap.x, ev.y - tap.y) <= 10) fieldTap(ev, e);
+    const suppress = cameraGestures.up(e.pointerId);
+    const tap = pendingCameraTaps.get(e.pointerId);
+    pendingCameraTaps.delete(e.pointerId);
+    if (!destroyed && !suppress) {
+      if (mode !== 'battle') drag.pointerUp(evPayload(e));
+      if (tap) emitCanvasTap(e);
     }
     try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
   };
-  const onPointerCancel = (e) => { if (touchTap?.pointerId === e.pointerId) touchTap = null; if (!destroyed) drag.pointerCancel(evPayload(e)); };
-  const onPointerLeave = (e) => { if (!destroyed && !drag.dragging && !(e.pointerType === 'touch' && pinchActive)) drag.pointerLeave(evPayload(e)); if (hoverUnit) { hoverUnit = null; emit('pieceHover', { uid: null, unitId: null }); } };
+  const onPointerCancel = (e) => {
+    cameraGestures.up(e.pointerId);
+    pendingCameraTaps.delete(e.pointerId);
+    if (!destroyed) drag.pointerCancel(evPayload(e));
+    try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+  };
+  const onWheel = (e) => {
+    if (destroyed || (mode !== 'prep' && mode !== 'battle')) return;
+    e.preventDefault();
+    const ev = evPayload(e);
+    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? size().height : 1);
+    cameraGestures.zoomAt(cameraGestures.target.zoom * Math.exp(-delta * .0015), ev.x, ev.y);
+  };
+  const onPointerLeave = (e) => { if (!destroyed && !drag.dragging) drag.pointerLeave(evPayload(e)); if (hoverUnit) { hoverUnit = null; emit('pieceHover', { uid: null, unitId: null }); } };
   const onContext = (e) => e.preventDefault();
-  // ---- two-finger pinch zoom (the field's map scale; see setUserZoom) -------------------------------------------
-  // Compose with the image at gesture start, keeping the point between the fingers under their moving midpoint.
-  // The second finger cancels a piece press / drag; all remaining fingers stay in gesture mode until lifted.
-  // Releasing preserves the exact view. Pointer capture also keeps the gesture alive outside the canvas.
-  const pinch = new Map();     // pointerId → { x, y } canvas CSS px
-  let pinchBase = null;        // { ids, dist, f0, dx0, dy0, ax, ay } at gesture start
-  let pinchActive = false;
-  let pinchSuspended = false;  // a size change ends this gesture until all fingers are lifted
-  const PINCH_MIN_PX = 24;     // ignore a pinch whose fingers are closer than this (a palm / jitter)
-  const pinchCancelDrag = () => {
-    touchTap = null;
-    if (mode !== 'battle') { try { drag.reset(); } catch { /* ignore */ } }
-  };
-  const pinchStart = () => {
-    const entries = [...pinch.entries()].slice(0, 2);
-    if (entries.length < 2) { pinchBase = null; return; }
-    const [[idA, a], [idB, b]] = entries;
-    const dist = Math.hypot(a.x - b.x, a.y - b.y);
-    if (dist < PINCH_MIN_PX) { pinchBase = null; return; }
-    pinchBase = { ids: [idA, idB], dist, f0: userZoom?.f ?? 1, dx0: userZoom?.dx ?? 0, dy0: userZoom?.dy ?? 0,
-      ax: (a.x + b.x) / 2, ay: (a.y + b.y) / 2 };
-  };
-  const pinchUpdate = () => {
-    if (pinch.size < 2) return;
-    if (!pinchBase) { pinchStart(); return; }
-    const [a, b] = pinchBase.ids.map(id => pinch.get(id));
-    if (!a || !b) { pinchStart(); return; }
-    const dist = Math.hypot(a.x - b.x, a.y - b.y);
-    const requested = pinchBase.f0 * (dist / pinchBase.dist);
-    const f = Math.max(0.5, Math.min(2, requested));
-    const ratio = f / pinchBase.f0;
-    const ax = (a.x + b.x) / 2, ay = (a.y + b.y) / 2;
-    pinchView?.setUserZoom({ f, ax, ay,
-      dx: ax + ratio * (pinchBase.dx0 - pinchBase.ax),
-      dy: ay + ratio * (pinchBase.dy0 - pinchBase.ay) });
-    // Reverse immediately at a limit, without making the fingers travel back through the overshoot first.
-    if (f !== requested) pinchStart();
-  };
-  const onPinchDown = (e) => {
-    if (destroyed || e.pointerType !== 'touch') return;
-    pinch.set(e.pointerId, canvasPoint(e));
-    try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    if (pinch.size === 2) { pinchActive = true; pinchCancelDrag(); if (!pinchSuspended) pinchStart(); }
-  };
-  const onPinchMove = (e) => {
-    if (e.pointerType !== 'touch' || !pinch.has(e.pointerId)) return;
-    pinch.set(e.pointerId, canvasPoint(e));
-    if (pinch.size >= 2 && !pinchSuspended) pinchUpdate();
-  };
-  const onPinchUp = (e) => {
-    if (!pinch.has(e.pointerId)) return;
-    if (e.type === 'lostpointercapture' && touchTap?.pointerId === e.pointerId) touchTap = null;
-    pinch.delete(e.pointerId);
-    if (pinch.size < 2) pinchBase = null;
-    else if (!pinchSuspended && pinchBase?.ids.includes(e.pointerId)) pinchStart();
-    if (!pinch.size) { pinchActive = false; pinchSuspended = false; }
-  };
-  const clearPinch = () => { pinch.clear(); pinchBase = null; pinchActive = false; pinchSuspended = false; pinchCancelDrag(); };
-  canvas.addEventListener('pointerdown', onPinchDown, { passive: true });
-  canvas.addEventListener('pointermove', onPinchMove, { passive: true });
-  canvas.addEventListener('pointerup', onPinchUp, { passive: true });
-  canvas.addEventListener('pointercancel', onPinchUp, { passive: true });
-  canvas.addEventListener('lostpointercapture', onPinchUp, { passive: true });
-  globalThis.addEventListener?.('blur', clearPinch);
   // A finger is handled through the pointer events above only. The compatibility mouse events + click of a tap come
   // after touchend, hit-tested at the finger again — where the tap may just have opened DOM UI: a tap on a unit's tile
   // selects it and its underframe opens over the tile (clamped under the top bar on a phone), and the click pressed
@@ -1786,6 +2018,9 @@ export async function createFieldView(host, options = {}) {
   // unit. As a click target that holds the finger's point the canvas wins: a tap on the board stays on the tile under it.
   const onTapTarget = () => {};
   const removeInput = () => {
+    cameraGestures.reset();
+    pendingCameraTaps.clear();
+    canvas.removeEventListener('wheel', onWheel);
     canvas.removeEventListener('pointerdown', onPointerDown);
     canvas.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('pointerup', onPointerUp);
@@ -1796,6 +2031,7 @@ export async function createFieldView(host, options = {}) {
     canvas.removeEventListener('click', onTapTarget);
   };
   setupCleanup.push(removeInput);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
@@ -1822,6 +2058,7 @@ export async function createFieldView(host, options = {}) {
   }
 
   function enterBattle(meta) {
+    battleSeat = Number.isInteger(meta?.seat) ? meta.seat : mySeat;
     if (destroyed || !meta || typeof meta !== 'object') return false;
     holdScene(true); // before the prep views go: the cache is never "quiet" across the switch
     presentation.reset();
@@ -1832,6 +2069,7 @@ export async function createFieldView(host, options = {}) {
     if (prepPieces.length) promoBase = prepPieces;
     prepPieces = [];
     prepMapChars = [];
+    prepMateUnits = [];
     infos.clear();
     gone.clear();
     interp.reset();
@@ -1845,28 +2083,51 @@ export async function createFieldView(host, options = {}) {
     consumedIds.clear();
     clearHl();
     renderT0Battle = null;
-    beamQ.length = 0;
-    beamSeq = 0;
     mode = 'battle';
-    const rect = meta.rect ? normRect(meta.rect) : (meta.kind === 'boss' || meta.kind === 'hidden' ? { ...geoNow().BOSS_RECT } : meta.kind === 'unite' ? { ...geoNow().UNITE_RECT } : { ...geoNow().NORMAL_RECT });
+    // the field's lit rect: what the match sent, else the board's OWN grid (a 第三期 crop is 7 × 20 — falling back to
+    // GEO.NORMAL_RECT / BOSS_RECT would draw the lit field of a 19 × 21 board over it)
+    const fieldKind = meta.kind || 'normal';
+    const wideField = fieldKind === 'boss' || fieldKind === 'hidden' || fieldKind === 'unite';
+    // 第三期 a normal field is the 19 × 21 PROJECTION of the player's region (content on board rows 9–12), so it frames like
+    // every 第一/第二期 battle: GEO.NORMAL_RECT. Only a wide field (the boss region, a pair's union) is drawn at its own size
+    // and framed by the match's rect.
+    const rect = wideField
+      ? (meta.rect ? normCameraRect(meta.rect) : { ...(fieldKind === 'unite' ? GEO.UNITE_RECT : GEO.BOSS_RECT) })
+      : { ...GEO.NORMAL_RECT };
     // prep: true = a read-only scouting board (a teammate's lineup during prep): prep-style pieces, no bars
     battleMeta = { fieldId: meta.fieldId ?? null, kind: meta.kind || 'normal', rect, stageId: meta.stageId ?? null, prep: meta.prep === true };
     // a scouted teammate's board shows THEIR pen (m.field nextEnemies; without it the shared wave composition of the
     // own preview, bounties excluded); a real battle empties the pen (the enemies are about to spawn)
     if (battleMeta.prep) setPenList(Array.isArray(meta.nextEnemies) ? meta.nextEnemies : (ownPen || []).filter((x) => x && x.source !== 'bounty' && x.source !== 'effect'));
     else setPenList(null);
-    if (meta.stageId && (!stageRec || stageRec.id !== meta.stageId)) {
-      const st = data.stage(meta.stageId);
-      if (st) setStage(st);
+    { // the battle's own field: 第三期 sends the arena rect, an old version sends none (the stage is the field)
+      const arena = meta.stage ?? (meta.stageId ? data.stage(arenaStageId(meta.stageId)) : null);
+      const rectIn = meta.stageRect ?? meta.spec?.stageRect ?? meta.battle?.spec?.stageRect
+        ?? ((meta.kind === 'boss' || meta.kind === 'hidden') ? regionsOf(arena)?.find(region => region.role === 'boss')?.rect : null)
+        ?? null;
+      const wantRect = Array.isArray(rectIn) ? rectIn.slice(0, 4) : null;
+      const rectKey = wantRect ? wantRect.join(',') : '';
+      const projKey = `${battleMeta.prep ? "scout" : mode}|${battleSeat ?? ""}|${rectKey}`;
+      // resolve the ARENA stage once: a cut-out id (`<arena>@crop` / `@r<id>`) is not a lookup key
+      // only a COMPOSITE battlefield needs a stageRect; a 第一/第二期 19 × 21 field never sends one and must stay silent
+      if (!wantRect && mode === 'battle' && arena && isCompositeStage(arena)) {
+        console.warn('[render] a battle field without stageRect: cutting this seat\'s region from the arena (the prep board is never reused for a battle)');
+      }
+      battleStageRect = wantRect;
+      const sameStage = !battleMeta.prep && stageRec && !stageRec.previewPen && stageRec.id === meta.stageId && (stageRectCur ?? '') === projKey;
+      if (meta.stageId && !sameStage && arena) { stageRectCur = projKey; setStage(arena, wantRect, battleSeat); }
     }
-    tiles.setBattleRect(rect);
-    board3d?.setBattleRect(rect);
-    scoutedHandPoints.clear();
+    tiles.setBattleRect(battleMeta.prep ? null : rect);
+    board3d?.setBattleRect(battleMeta.prep ? null : rect);
+    const scoutBench = battleMeta.prep && (fieldKind === 'boss' || fieldKind === 'hidden')
+      && Array.isArray(meta.stageRect) && (meta.side === 'L' || meta.side === 'R') ? bossPrepField(meta.side) : null;
     for (const u of Array.isArray(meta.units) ? meta.units : []) {
-      const side = meta.mate && meta.mate.playerId === u.ownerId ? meta.mate.side : meta.side;
-      const point = meta.prep ? handUnitPoint(u, side) : null;
-      if(point) scoutedHandPoints.set(u.id, point);
-      applyInfo(point ? { ...u, ...point } : u);
+      const info = applyInfo(bossScoutBenchUnit(u, scoutBench));
+      if (!battleMeta.prep || !info) continue;
+      const v = battleView(info.id);
+      const z = !scoutBench && (u.area === 'hand' || u.area === 'temp') ? TILE_H.bench : heightAt(info.y, info.x);
+      v?.setWorld(info.x, info.y, z);
+      if (info.dir) v?.setDir?.(info.dir);
     }
     // the official effects of this battle's units load now (the prep → battle switch), the board's heights for their
     // depth-tested materials
@@ -1912,11 +2173,12 @@ export async function createFieldView(host, options = {}) {
    */
   function applyInfo(u) {
     const info = renderInfo(u);
+    if (info) legacyProsts(info, infos, battleMeta?.prep);
     if (!info) return null;
     info.sourceSkin = u.sourceSkin === undefined ? info.skin : u.sourceSkin;
     const skin = shownSkin(info);
     const prev = infos.get(info.id);
-    if (prev && prev.skin !== skin) dropView(info.id);
+    if (prev && prev.skin !== skin) changeAppearance(info.id, prev.skin, skin);
     info.skin = skin;
     infos.set(info.id, info);
     if (nativeSelection() && info.side === 'ally') {
@@ -1928,6 +2190,25 @@ export async function createFieldView(host, options = {}) {
   }
 
   /** The player whose pieces are this page's own (docs/SKINS.md): late (the view may be built before `welcome`). */
+  /** This page's own seat (第三期 prep projection: its own region, not the lowest seat). */
+  function setMySeat(seat) {
+    const next = Number.isInteger(seat) ? seat : null;
+    if (next === mySeat) return;
+    mySeat = next;
+    if (reprojectPrepArena()) return;
+    if (stageRec && stageRec.region != null) { tiles.setStage(stageRec); tiles.project(cam, true); }
+  }
+
+  /**
+   * Project the 第三期 prep arena again for the current seat (the normal prep board only: the boss prep shows the boss
+   * region, the same for every seat). The camera follows in the frame loop (stageFrameKey). false: nothing to do.
+   */
+  function reprojectPrepArena() {
+    if (destroyed || mode !== 'prep' || !prepArena || !stageRec || viewKind(camKind, camOpts) === 'bossPrep') return false;
+    if (arenaStageId(stageRec.id) !== prepArena.id) return false;
+    return setStage(prepArena);
+  }
+
   function setMe(playerId) {
     const id = typeof playerId === 'string' && playerId ? playerId : null;
     if (ctx.myPlayerId === id) return;
@@ -1948,7 +2229,11 @@ export async function createFieldView(host, options = {}) {
   function refreshSkins() {
     for (const [id, info] of infos) {
       const next = shownSkin(info);
-      if (next !== info.skin) { dropView(id); info.skin = next; }
+      if (next !== info.skin) {
+        changeAppearance(id, info.skin, next);
+        info.skin = next;
+        if (mode === 'battle' && ofx.active) wiring.more([{ id, info }]);
+      }
     }
     // Boss partners use read-only prep views rather than infos. Reapply their signatures immediately too.
     if (mode === 'prep' && lastPrep) setPrep(lastPrep.ps, lastPrep.o);
@@ -1959,9 +2244,37 @@ export async function createFieldView(host, options = {}) {
   function scoutItemInfo(info) {
     const rec = data.item(info.defId);
     const tier = rec?.tier || info.tier || 1;
-    return { ...info,
+    return { ...info, trapId: rec?.trapId, tier, golden: !!(info.golden || rec?.isGolden),
       icon: assets.itemIcon ? assets.itemIcon(rec ? { trapId: rec.trapId, iconId: rec.iconId } : info.defId) : null,
       color: (info.golden || rec?.isGolden) ? 0xffc600 : TIER_COLORS[tier] || TIER_COLORS[1] };
+  }
+
+  // Stage devices that only exist as sim units in a battle (V3 m10's 炮击装置 trap_196_cnnon, no tile `role`): the prep
+  // board drew nothing on their tiles, the battle's DeviceView popped up at the round start (2026-11-17 report). In the
+  // prep they stand as the same static DeviceView (same model, same stage coordinates: the battle spawns them at the
+  // stage device's pos of the same projection); enterBattle's clearViews hands the tile over to the sim's unit.
+  const PREP_STAGE_DEVICE_KEYS = new Set(['trap_196_cnnon']);
+  let stageDevStage = null, stageDevKeys = [];
+  function syncStageDeviceViews() {
+    const want = mode === 'prep' ? stageRec : null;
+    if (want === stageDevStage && stageDevKeys.every((k) => views.has(k))) return;
+    stageDevStage = want;
+    const next = [];
+    for (const d of want && Array.isArray(want.devices) ? want.devices : []) {
+      if (!d || !PREP_STAGE_DEVICE_KEYS.has(d.key) || !Array.isArray(d.pos)) continue;
+      if (!(typeof d.active === 'boolean' ? d.active : !d.hidden)) continue;
+      const [row, col] = d.pos;
+      if (!Number.isInteger(row) || !Number.isInteger(col)) continue;
+      const key = `sd:${row},${col}`;
+      next.push(key);
+      if (views.has(key)) continue;
+      const maxHp = (d.stats?.maxHp || 30000) + 30000;
+      const v = new DeviceView(ctx, { id: key, kind: 'device', side: 'ally', defId: d.key, x: col, y: row, maxHp, facing: 1 });
+      v.sync({ x: col, y: row, hp: maxHp, maxHp, sp: 0, spMax: 18, flags: 0 });
+      views.set(key, v);
+    }
+    for (const k of [...views.keys()]) if (String(k).startsWith('sd:') && !next.includes(k)) dropView(k);
+    stageDevKeys = next;
   }
 
   function battleView(id) {
@@ -1969,7 +2282,7 @@ export async function createFieldView(host, options = {}) {
     if (v) return v;
     const info = infos.get(id);
     if (!info || gone.has(id)) return null;
-    if (info.spine?.startsWith('char_4247_oxi') || info.diy?.charId === 'char_4247_oxi' || info.defId?.startsWith('chess_char_6_16_')) warmFire();
+    if (info.spine?.startsWith('char_4247_oxi') || info.diy?.charId==='char_4247_oxi' || info.defId?.startsWith('chess_char_6_16_')) warmFire();
     if (info.diy?.charId === 'char_1050_chen3' || info.spine === 'char_1050_chen3') dragons.warm();
     v = info.kind === 'device' ? new DeviceView(ctx, info)
       : info.kind === 'item' ? new ItemView(ctx, scoutItemInfo(info))
@@ -2039,11 +2352,12 @@ export async function createFieldView(host, options = {}) {
   function selectedBladeSkill(view) {
     const info = view?.info;
     if (info?.side !== 'ally') return null;
-    const char = info.diy?.charId || info.spine || (info.kind === 'op' && !info.standInFor ? data.chess(info.defId)?.charId : null);
+    const char = info.diy?.charId || info.spine;
     if (char !== 'char_1037_amiya3' && char !== 'char_1045_svash2') return null;
     const record = ctx.lookupDef(info);
     return record?.skills?.find(s => s.index === view.skillIndex)?.skillId ?? record?.skill?.skillId;
   }
+
   function drawSkillBlade(x, y, tx, ty, tint, wide = false) {
     if (![x, y, tx, ty].every(Number.isFinite) || Math.hypot(tx - x, ty - y) < 0.05) return false;
     const z = Math.max(heightAt(Math.round(y), Math.round(x)), heightAt(Math.round(ty), Math.round(tx))) + 0.48;
@@ -2051,13 +2365,17 @@ export async function createFieldView(host, options = {}) {
     const rotation = Math.atan2(end.y - start.y, end.x - start.x) + Math.PI / 2;
     const size = end.s / 128 * (wide ? 1.5 : 1);
     fx.streak(x, y, tx, ty, z, tint, 0.25);
-    fx.particle('slash', end.x, end.y, { tint, life: 0.3, s0: size, s1: size * 1.5, a0: 1, a1: 0, rot: rotation });
+    fx.particle('slash', end.x, end.y, {
+      tint, life: 0.3, s0: size, s1: size * 1.5, a0: 1, a1: 0, rot: rotation,
+    });
     return true;
   }
+
   function drawForwardBlade(view, tint, reach) {
-    const [dx, dy] = S3_DIR_STEP[view.dir] || S3_DIR_STEP.RIGHT;
+    const [dx, dy] = DIR_STEP[view.dir] || DIR_STEP.RIGHT;
     return drawSkillBlade(view.x, view.y, view.x + dx * reach, view.y + dy * reach, tint, true);
   }
+
   function handleEvent(e, now) {
     switch (e[0]) {
       case 'spawn': {
@@ -2075,7 +2393,7 @@ export async function createFieldView(host, options = {}) {
       case 'deploy': {
         gone.delete(e[1]);
         const v = battleView(e[1]);
-        if (v) { v.onDeploy?.(); if (!queueBeam(v, now) && v.info?.kind !== 'device' && !wiring.deploy(v)) fx.deploy(v); }
+        if (v) { v.onDeploy?.(); if (v.info?.kind !== 'device' && !wiring.deploy(v)) fx.deploy(v); }
         break;
       }
       case 'atk': {
@@ -2092,8 +2410,8 @@ export async function createFieldView(host, options = {}) {
         const drew = custom || packDrawsLaunch || !!src && (chain ? wiring.chain(src, tgt, e[3], now) : wiring.attack(src, tgt, e[3], now, woundUp.has(e)));
         if (!drew) fx.attack(src, tgt, e[3]);
         if (!CHAIN_KINDS.has(e[3]) && src?.statuses?.has('skill') && tgt?.info?.side === 'enemy') {
-          const bSkill = selectedBladeSkill(src);
-          const tint = bSkill === 'skchr_amiya3_2' && !drew ? 0x9ac4ff : bSkill === 'skchr_svash2_3' ? 0xffdc8a : null;
+          const skill = selectedBladeSkill(src);
+          const tint = skill === 'skchr_amiya3_2' && !drew ? 0x9ac4ff : skill === 'skchr_svash2_3' ? 0xffdc8a : null;
           if (tint && !drawSkillBlade(src.x, src.y, tgt.x, tgt.y, tint)) drawForwardBlade(src, tint, 0.8);
         }
         break;
@@ -2125,11 +2443,13 @@ export async function createFieldView(host, options = {}) {
             v.setSkill?.(on);
             break;
           }
-          const mask = skill && skill.startsWith('skchr_makoto_');
-          const custom = pluginFx.skill(v, on) || mask || (skill && drawPackFx(fx, skill, v, { cast: true }));
+          // Persona casts have two skill-bar events. Draw the single authoritative mask entry instead.
+          const cast = skill && !skill.startsWith('skchr_makoto_') && drawPackFx(fx, skill, v, {cast: true});
+          const custom = pluginFx.skill(v, on) || cast || (skill && skill.startsWith('skchr_makoto_'));
           v.setSkill?.(on);
           const nativeSkill = wiring.skill(v, on);
           if ((!nativeSkill && !custom) || !on) fx.skill(v, on);
+          // The opening damage of this skill is applied without an attack tuple.
           if (on && !nativeSkill && selectedBladeSkill(v) === 'skchr_amiya3_2') drawForwardBlade(v, 0x9ac4ff, 1.65);
         }
         break;
@@ -2173,6 +2493,10 @@ export async function createFieldView(host, options = {}) {
       }
       case 'status': { const v = views.get(e[1]); if (v) { v.onStatus?.(e[2], !!e[3]); wiring.status(v, e[2], !!e[3]); } break; }
       case 'fx': {
+        if (e[1] === 'teleport' && e[4]) wiring.monstrRings.teleport(views.get(e[4].id), e[4], infos);
+        if (e[1] === 'monstrHeal' && e[4] && e[4].source == null) {
+          e = [e[0], e[1], e[2], e[3], { ...e[4], source: legacyCaster(infos, e[4].target) }];
+        }
         if (e[1] === 'packTalentNotes') {
           if (settings.officialFx !== 'off') sakikoNotes.receive(e[4], now, LATE.get(e) || 0, nativeSelection());
           break;
@@ -2226,11 +2550,6 @@ export async function createFieldView(host, options = {}) {
         // keepsState (catch-up frames, hidden-tab backlog), screens/game.js keepEarly (the pre-entry buffer) and
         // render/interp.js isCosmeticEvent (stale-event drop, full-queue shed). One handed out late switches the model
         // without its telegraph, its closing clip shortened by the lateness.
-        if (e[1] === 'gravity' && e[4] && typeof e[4] === 'object') {
-          tiles.setGravity?.(e[4].half, e[4].side);
-          fx.tileFlash?.([[Number(e[3]), Number(e[2])]], e[4].side === 'LEFT' ? 0xff7a3d : 0x4fd6ff, 0.9);
-          break;
-        }
         const form = fxForm(e);
         const late = form !== undefined ? LATE.get(e) || 0 : 0;
         let officialForm = false;
@@ -2253,28 +2572,33 @@ export async function createFieldView(host, options = {}) {
         const custom = !(late > 0) && pluginFx.simFx(e[1], Number(e[2]), Number(e[3]), e[4]);
         const official = dragons.receive(e[1], Number(e[2]), Number(e[3]), e[4], now)
           || playOxiFx(e[1], Number(e[2]), Number(e[3]), e[4], now, late)
-          || (!(late > 0) && wiring.simFx(e[1], Number(e[2]), Number(e[3]), e[4]));
+          || (!(late > 0) && (playCannonFx(e[1], Number(e[2]), Number(e[3]), e[4])
+          || wiring.simFx(e[1], Number(e[2]), Number(e[3]), e[4])));
         const extra = e[4];
         if (!(late > 0) && e[1] === 'aoe' && extra?.skill === 'svash2') {
           const caster = views.get(extra.id);
           if (caster) drawForwardBlade(caster, 0xffdc8a, 1.65);
         }
+        // The coordinated shot starts at the supporting ally's world coordinates.
         const eyeSlash = !(late > 0) && !official && !custom && e[1] === 'beam' && extra?.skill === 'svash2:eye'
           && drawSkillBlade(Number(e[2]), Number(e[3]), extra.tx, extra.ty, 0xffdc8a, true);
-        if (!(late > 0) && !official && !officialForm && !custom && !eyeSlash) fx.simFx(e[1], Number(e[2]), Number(e[3]), extra);
+        if (!(late > 0) && !official && !officialForm && !custom && !eyeSlash) {
+          fx.simFx(e[1], Number(e[2]), Number(e[3]), extra);
+        }
         break;
       }
       case 'layer': {
         const bondId = e[2], n = Number(e[3]) || 0;
         if (!(n > 0) || typeof bondId !== 'string') break;
-        const k = bondId;
+        const temporary = e[4] === 'temp';
+        const k = temporary ? `${bondId}:temp` : bondId;
         const cur = layerPops.get(k);
         if (cur && now - cur.t < 0.8) { cur.n += n; break; }
         layerPops.set(k, { t: now, n });
         const url = assets.bondIcon ? assets.bondIcon(bondId) : null;
         let tex = null;
         if (url) { try { tex = P.Texture.from(url); } catch { tex = null; } }
-        fx.pop(tex, `+${n}`, 0xffffff, layerPops.size);
+        fx.pop(tex, temporary ? `+${n} 临时` : `+${n}`, temporary ? 0xff9d45 : 0xffffff, layerPops.size);
         break;
       }
       case 'bounty': {
@@ -2309,35 +2633,7 @@ export async function createFieldView(host, options = {}) {
       at: slideAt, ...(Number(extra.dur) > 0 ? { dur: Number(extra.dur) } : {}), keepFacing: extra.keepFacing === true,
     });
   }
-  const scoutedHandPoints = new Map();
   let renderT0Battle = null;   // game time of the first rendered battle frame (spawn puffs skip the initial wave)
-  // 联防 (the event's, video 8:42): as the 联防 field opens (its first 2 game s), the operators carried onto it beam in
-  // one after another — each hidden until its beam lands (UnitView fadeIn below 0 counts up to it at the same rate), the
-  // opening's own deploy flash skipped. A field watched later, or a redeploy, keeps the plain deploy flash.
-  const beamQ = [];            // [{ v, id }] waiting for their beam (v._beamLeft: real seconds)
-  let beamSeq = 0;             // beams queued on this field (the stagger)
-  function queueBeam(v, renderT) {
-    if (!v) return false;
-    if (v._beamLeft > 0) { v.fadeIn = -v._beamLeft * 4; return true; } // queued already (a deploy event re-showed it)
-    if (v._beamed || battleMeta?.kind !== 'unite' || battleMeta.prep || !(renderT <= 2)) return false;
-    const info = v.info || null;
-    if (!info || info.side !== 'ally' || info.kind === 'device' || info.kind === 'item') return false;
-    v._beamed = true;
-    v._beamLeft = 0.35 + Math.min(beamSeq++, 10) * 0.16;
-    v.fadeIn = -v._beamLeft * 4;
-    beamQ.push({ v, id: info.id });
-    return true;
-  }
-  function pumpBeams(dt) {
-    for (let i = beamQ.length - 1; i >= 0; i--) {
-      const b = beamQ[i];
-      b.v._beamLeft -= dt;
-      if (b.v._beamLeft > 0) continue;
-      b.v._beamLeft = 0;
-      beamQ.splice(i, 1);
-      if (views.get(b.id) === b.v && b.v.alive !== false) fx.deploy(b.v, { beam: true });
-    }
-  }
   let downSeq = 0;             // syncBattle pass counter: a view still marked down after a pass left the `down` list
   function syncBattle(renderT) {
     if (renderT0Battle == null) renderT0Battle = renderT;
@@ -2356,9 +2652,8 @@ export async function createFieldView(host, options = {}) {
       }
       if (!v) v = battleView(id) || createUnknown(id, s);
       if (!v) continue;
-      if (!v._seen) { v._seen = true; v.fadeIn = 0; queueBeam(v, renderT); }
-      const handPoint = scoutedHandPoints.get(id);
-      syncView(v, presentation.sample(handPoint ? { ...s, ...handPoint } : s), renderT);
+      if (!v._seen) { v._seen = true; v.fadeIn = 0; }
+      syncView(v, presentation.sample(s), renderT);
     }
     // knocked-out operators waiting to redeploy (b.snap `down`, user playtest #4 item 9): their view stays on the
     // field knocked down under a redeploy ring (UnitView.setDown) — made on the spot for one already down when this
@@ -2417,20 +2712,14 @@ export async function createFieldView(host, options = {}) {
   let culledCount = 0;
   // Adaptive load level 0–3: a device that cannot hold the frame rate with the current work switches crowds to
   // impostors earlier and animates small / far units at a lower rate (units.js); it steps back after a calm spell.
-  let slowFor = 0, fastFor = 0;
+  let loadLevel = 0, slowFor = 0, fastFor = 0;
   function adaptLoad(dtRaw) {
     if (!(dtRaw > 0) || dtRaw > 0.25 || globalThis.document?.hidden) return;
-    const busy = !!board3d || views.size + penViews.size > 8;
-    const before = loadLevel;
+    const busy = views.size + penViews.size > 8;
     if (frameMs > 19.5 && busy) { slowFor += dtRaw; fastFor = 0; }
     else if (frameMs < 17.6) { fastFor += dtRaw; slowFor = 0; }
     if (slowFor > 1 && loadLevel < 3) { loadLevel++; slowFor = 0; fastFor = 0; impInterval = pickImpostorInterval(); }
     else if (loadLevel > 0 && (fastFor > 6 * loadLevel || !busy && fastFor > 2)) { loadLevel--; fastFor = 0; impInterval = pickImpostorInterval(); }
-    if (before !== loadLevel) {
-      syncOfficialFx();
-      const scale = loadLevel >= 3 ? 0.75 : loadLevel >= 2 ? 0.875 : 1;
-      if (scale !== resolutionScale) { resolutionScale = scale; resize(); }
-    }
   }
   // Crowded fields render skeletons through staggered RenderTexture impostors (units.js): the interval grows with
   // the number of Spine units so the per-frame vertex work stays roughly constant (hysteresis: re-evaluated
@@ -2461,8 +2750,6 @@ export async function createFieldView(host, options = {}) {
   function frameBody(now) {
     frameNo++;
     impSlot = 0;
-    // Recheck idle / battle caps even when no new pointer event arrives.
-    if (frameNo % 30 === 1) updateFpsLimit();
     ofx.frameStats();
     if (frameNo % 30 === 1) {
       impInterval = pickImpostorInterval(); clipAllowed = pickClipping();
@@ -2479,22 +2766,34 @@ export async function createFieldView(host, options = {}) {
     if (dtRaw < 0.25) frameMs = frameMs * 0.9 + dtRaw * 1000 * 0.1;
     fps = 1000 / Math.max(1, frameMs);
     adaptLoad(dtRaw);
-    // ResizeObserver keeps the viewport current without layout reads in the hot loop.
+    vp.width = Math.max(1, host.clientWidth || 1); vp.height = Math.max(1, host.clientHeight || 1);
     clock += dt;
     if ((globalThis.devicePixelRatio || 1) !== lastDpr) { lastDpr = globalThis.devicePixelRatio || 1; resize(); }
     try {
+      // the stage changed under a camera at rest (a late stage / seat after a reconnect): frame it again on the stage
+      // now drawn, so the camera and the pan / zoom limits (cameraGestures, camRect) speak the same board
+      if (stageRec !== camStage && !camTo) {
+        if (stageFrameKey(stageRec) !== camStageKey) setCamera(camKind, { ...camOpts, instant: true });
+        else camStage = stageRec;
+      }
+      if (gestureBase) cam.copy(gestureBase);
       const flying = !!camTo;
       stepCamera(now);
+      gestureBase = cam.params();
+      const navigation = camRect();
+      cameraGestures.apply(cam, navigation, size(), dtRaw);
       // a drag under a still pointer follows a camera flight — the shop-collapsed zoom of a deploy (GitHub #602) starts
       // as the piece is picked up: the target tile and the dragged piece are judged again at the pointer
       if (flying && mode === 'prep' && drag.dragging) drag.refresh();
       if (board3d) {
         if (board3d.lost) onBoard3dLost();
-        else board3d.render(cam, clock, settings.quality === 'low' || loadLevel >= 2 ? 1 / 20 : 1 / 30);
+        else board3d.render(cam, clock, mode === 'battle' && !battleMeta?.prep);
       }
       tiles.project(cam);
+      syncConcealTiles();
+      if (mode === 'battle' && battleMeta?.prep && ofx.active) ofx.update(dt);
       updateBackdrop(clock);
-      if (mode === 'battle') {
+      if (mode === 'battle' && !battleMeta?.prep) {
         const renderT = interp.update(now / 1000);
         if (Number.isFinite(renderT)) {
           processEvents(renderT);
@@ -2528,8 +2827,8 @@ export async function createFieldView(host, options = {}) {
             if (opts.playbackTime) advanceEffectClock(ofx, gdt); else ofx.update(gdt);
           }
         }
-        if (beamQ.length) pumpBeams(dt);
       } else if (mode === 'prep') {
+        if (ofx.active) ofx.update(dt);
         for (const [key, pd] of pending) {
           if (now - pd.t > DROP_PENDING_MS) {
             pending.delete(key);
@@ -2538,6 +2837,7 @@ export async function createFieldView(host, options = {}) {
           }
         }
       }
+      syncStageDeviceViews();
       for (const [key, v] of views) {
         if (v._tween) {
           const tw = v._tween;
@@ -2549,11 +2849,10 @@ export async function createFieldView(host, options = {}) {
         v.update(dt, cam, clock);
         if (v.remove) { dropView(key); if (mode === 'battle') gone.add(key); }
       }
-      orderOverlappingBosses(views);
       if (!penHidden) for (const v of penViews.values()) v.update(dt, cam, clock);
-      if (!leaderHidden) for (const item of leaders) item.view.update(dt, cam, clock);
+      if (leader && !leaderHidden) leader.view.update(dt, cam, clock);
+      stepCannonMarks();
       tiles.update(dt);
-      gravTag.update();
       fx.update(dt);
       stepClipBounds();
       impostors.flush();
@@ -2574,27 +2873,13 @@ export async function createFieldView(host, options = {}) {
   function resize() {
     if (destroyed) return;
     const sz = size();
-    vp.width = sz.width; vp.height = sz.height;
     const res = dpr();
-    const unchanged = app.renderer.resolution === res &&
-      app.renderer.screen.width === sz.width && app.renderer.screen.height === sz.height;
     if (app.renderer.resolution !== res) app.renderer.resolution = res;
-    // Do not clear the canvas again for duplicate window/ResizeObserver notifications.
-    if (!unchanged) app.renderer.resize(sz.width, sz.height);
+    app.renderer.resize(sz.width, sz.height);
     board3d?.resize(sz.width, sz.height, boardDpr());
     layoutBackdrop();
-    // Keep the same relative image transform after a resize. Same-size notifications must not shift the view.
-    if (userZoom) {
-      const rx = sz.width / Math.max(1, zoomViewport.width), ry = sz.height / Math.max(1, zoomViewport.height);
-      userZoom = { ...userZoom, ax: userZoom.ax * rx, ay: userZoom.ay * ry, dx: userZoom.dx * rx, dy: userZoom.dy * ry };
-    }
-    if (sz.width !== zoomViewport.width || sz.height !== zoomViewport.height) {
-      pinchBase = null;
-      if (pinchActive) pinchSuspended = true;
-    }
-    zoomViewport = { width: sz.width, height: sz.height };
     const target = targetCamera(camKind, camOpts);
-    if (camTo) camTo = target; else { baseCam = target; applyUserZoom(); }
+    if (camTo) camTo = target; else cam = target;
     tiles.project(cam, true);
   }
   let ro = null, roRaf = 0;
@@ -2624,41 +2909,37 @@ export async function createFieldView(host, options = {}) {
     loadShadow();
     loadMountains();
     if (pluginFx.source !== assets.manifest?.fx) {
-      pluginFx.refresh(); dragons.clear(); clearOxiWaves(); ofx.clear(); wiring.clear(); wiring.idx = null;
+      pluginFx.refresh(); dragons.clear(); ofx.clear(); wiring.clear(); wiring.idx = null;
       ofx.pool.clear(); ofx.warmQueue.length = 0; ofx.glr?.dropTextures();
       ofx.lib.reloadPlugins().then(() => { if (!destroyed) { syncOfficialFx(); wiring.ready(); } });
     }
     if (mode === 'prep' && lastPrep) setPrep(lastPrep.ps, lastPrep.o);
     for (const v of views.values()) v.retryAssets?.();
     for (const v of penViews.values()) v.retryAssets?.();
-    for (const item of leaders) item.view.retryAssets?.();
+    leader?.view.retryAssets?.();
   }
   const offAssets = typeof assets.onChange === 'function' ? assets.onChange(onAssets) : null;
   setupCleanup.push(() => offAssets?.());
   const onVisible = () => {
-    if (destroyed) return;
-    if (globalThis.document?.visibilityState === 'hidden') { app.stop(); return; }
-    lastNow = performance.now(); app.start();
+    if (destroyed || globalThis.document?.visibilityState !== 'visible') return;
     retryBoard();
     if (assets.loaded === false && typeof assets.ready === 'function') assets.ready();
     for (const v of views.values()) v.retryAssets?.();
     for (const v of penViews.values()) v.retryAssets?.();
-    for (const item of leaders) item.view.retryAssets?.();
+    leader?.view.retryAssets?.();
   };
   globalThis.document?.addEventListener?.('visibilitychange', onVisible);
-  if (globalThis.document?.visibilityState === 'hidden') app.stop();
   setupCleanup.push(() => globalThis.document?.removeEventListener?.('visibilitychange', onVisible));
 
   // ---- public API ---------------------------------------------------------------------------------------------
 
-  // two-finger pinch (above) closes over this: the setters only exist once the view is built, but a pinch cannot
-  // start before the canvas is on the page, which is after — a plain late-bound let.
-  let pinchView = null; // set right below the view literal
+
   view = {
     setStage,
     /** 设置「显示其他玩家的皮肤」 (docs/SKINS.md): whose pieces are this page's own — the rest lose their skin when
      * that switch is off. ui/fieldHost.js calls it with `store.get().me.playerId` on mount. */
     setMe,
+  setMySeat,
     setSkins,
     setCamera,
     setPrep,
@@ -2707,6 +2988,13 @@ export async function createFieldView(host, options = {}) {
       const p = canvasPoint({ clientX, clientY });
       return pieceAt(p.x, p.y)?.uid ?? null;
     },
+    pieceAnchor(uid) {
+      const v = views.get('p:' + uid);
+      if (mode !== 'prep' || !v || v.destroyed) return null;
+      const point = cam.project(v.x, v.y, v.z || 0);
+      const box = canvas.getBoundingClientRect();
+      return { x: box.left + point.x, y: box.top + point.y, s: point.s };
+    },
     pieceScreenRect(uid) {
       let v = views.get('p:' + uid);
       if (!v) for (const x of views.values()) if (x.uid === uid || x.info?.uid === uid || x.id === uid) { v = x; break; }
@@ -2727,13 +3015,23 @@ export async function createFieldView(host, options = {}) {
      * Screen geometry of a BOARD-space tile (in the Final Assault prep: where that board tile is drawn on the boss
      * field). `mirror` = the prep field is mirrored (the right-hand player): a screen-right swipe is board LEFT.
      */
+    playBandCast(row, col, key) {
+      if (destroyed || mode !== 'prep') return;
+      const point = Number.isInteger(row) && Number.isInteger(col) ? [row, col]
+        : (lastPrep?.ps?.board ?? []).map(piece => [piece.row, piece.col])
+          .find(tile => tilesToDisp(prepXf, [tile]).length);
+      if (!point || !tilesToDisp(prepXf, [point]).length) return;
+      const d = prepXf.toDisp(...point);
+      if (!playGroundFx(key, d.col, d.row, 1.1)) fx.simFx('blessing', d.col, d.row, { r: 0.72 });
+    },
     tileScreen(row, col) {
       if (destroyed || !Number.isInteger(row) || !Number.isInteger(col)) return null;
-      const d = mode === 'prep' ? prepXf.toDisp(row, col) : { row, col };
+      const d = mode === 'prep' ? prepTile(row, col) : { row, col };
       // Final Assault prep: a board tile that does not land on the boss field (a range reaching past it) has no screen
       // place there (the same rule as the highlights, render/prepfield.js tilesToDisp)
       if (mode === 'prep' && prepXf !== IDENTITY && !tilesToDisp(prepXf, [[row, col]]).length) return null;
-      const z = heightAt(d.row, d.col);
+      const bench = mode === 'prep' && (row === GEO.HAND_ROW || row === GEO.TEMP_ROW);
+      const z = bench ? boardWorld(row, col, true).z : heightAt(d.row, d.col);
       const r = canvas.getBoundingClientRect();
       const c = cam.project(d.col, d.row, z);
       if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return null;
@@ -2770,7 +3068,7 @@ export async function createFieldView(host, options = {}) {
     },
     setSettings(s) {
       if (!s || typeof s !== 'object') return;
-      const q = settings.quality, clarity = settings.modelClarity;
+      const q = settings.quality;
       if (typeof s.damageNumbers === 'boolean') settings.damageNumbers = s.damageNumbers;
       if (typeof s.officialDamageNumbers === 'boolean') settings.officialDamageNumbers = s.officialDamageNumbers;
       if (typeof s.ammoEnergyCount === 'boolean') settings.ammoEnergyCount = s.ammoEnergyCount; // the units read it every frame (ctx.settings)
@@ -2781,41 +3079,9 @@ export async function createFieldView(host, options = {}) {
         refreshSkins();
       }
       if (s.quality === 'high' || s.quality === 'medium' || s.quality === 'low') settings.quality = s.quality;
-      if(s.modelClarity==='auto'||s.modelClarity==='sharp')settings.modelClarity=s.modelClarity;
       if (typeof s.officialFx === 'string' && s.officialFx !== settings.officialFx) { settings.officialFx = s.officialFx; syncOfficialFx(); }
-      if (q !== settings.quality || clarity !== settings.modelClarity) { board3d?.setQuality?.(settings.quality); resize();rebuildModelAtlas();syncOfficialFx(); }
+      if (q !== settings.quality) { board3d?.setQuality?.(settings.quality); resize(); }
     },
-    setThermalThrottle(on) {
-      if (destroyed) return false;
-      thermalThrottled = !!on;
-      updateFpsLimit();
-      return true;
-    },
-    /**
-     * The map's own scale (two-finger pinch on the field, see the header): { f, ax, ay } with f ∈ 0.5–2 (the clamp is
-     * advisory — camForZoom clamps again), (ax, ay) the anchor in canvas CSS px. Optional (dx, dy) specify a composed
-     * image translation (otherwise (1-f) * anchor); null resets. The factor multiplies the focal length, so the
-     * official perspective is untouched. Applied immediately and re-applied on every camera flight / resize.
-     */
-    setUserZoom(z) {
-      if (destroyed) return false;
-      if (!z || typeof z !== 'object') {
-        if (!userZoom) return true;
-        userZoom = null;
-        applyUserZoom();
-        return true;
-      }
-      const f = Math.max(0.5, Math.min(2, Number(z.f) || 1));
-      const sz = size();
-      const ax = Number.isFinite(z.ax) ? z.ax : sz.width / 2;
-      const ay = Number.isFinite(z.ay) ? z.ay : sz.height / 2;
-      const dx = Number.isFinite(z.dx) ? z.dx : (1 - f) * ax;
-      const dy = Number.isFinite(z.dy) ? z.dy : (1 - f) * ay;
-      userZoom = { f, ax, ay, dx, dy };
-      applyUserZoom();
-      return true;
-    },
-    getUserZoom() { return userZoom ? { ...userZoom } : null; },
     resize,
     /** Dev / settings: switch the board layer ('3d' loads three.js + the art when available; '2d' = atlas board). */
     async setBoardMode(m) {
@@ -2836,12 +3102,6 @@ export async function createFieldView(host, options = {}) {
       removeInput();
       offShadow?.();
       signal?.removeEventListener('abort', onAbort);
-      canvas.removeEventListener('pointerdown', onPinchDown);
-      canvas.removeEventListener('pointermove', onPinchMove);
-      canvas.removeEventListener('pointerup', onPinchUp);
-      canvas.removeEventListener('pointercancel', onPinchUp);
-      canvas.removeEventListener('lostpointercapture', onPinchUp);
-      globalThis.removeEventListener?.('blur', clearPinch);
       app.ticker.remove(frame);
       app.ticker.remove(preRender);
       app.ticker.remove(postRender);
@@ -2855,10 +3115,11 @@ export async function createFieldView(host, options = {}) {
       selectionEffects.clear();
       selectedFx.clear();
       sakikoNotes.clear();
-      dragons.clear(); clearOxiWaves();
       try { fx.destroy(); } catch { /* ignore */ }
+      dragons.clear();
       try { ofx.destroy(); } catch { /* ignore */ }
       pluginFx.destroy();
+      cannonMarks.clear();
       try { tiles.destroy(); } catch { /* ignore */ }
       try { impostors.destroy(); } catch { /* ignore */ }
       listeners.clear();
@@ -2874,22 +3135,24 @@ export async function createFieldView(host, options = {}) {
       return {
         fps: Math.round(fps * 10) / 10, frameMs: Math.round(frameMs * 100) / 100, cpuMs: Math.round(cpuMs * 100) / 100, renderMs: Math.round(renderMs * 100) / 100, mode, units: views.size, impostor: impInterval, impostorAtlas: { ...impostors.stats }, boardArt: !!tiles.atlas.art,
         board3d: board3d ? { on: true, ...board3d.stats(), losses: recover.count } : { on: false, error: board3dError, recovering: !!recover.timer, losses: recover.count },
-        modelClarity:settings.modelClarity==='sharp'?'sharp':'auto',modelResolution:app.renderer.resolution,boardResolution:boardDpr(),
         pen: penViews.size, penHidden, prepField: prepXf.kind === 'bossPrep' ? prepXf.side : null, lod: loadLevel, culled: culledCount,
         ...fx.counts, officialFx: ofx.stats(), spine: assets.spine?.stats ? assets.spine.stats() : null, renderT: interp.renderT, rate: interp.rate,
         buffered: interp.size, camera: cam.params(),
       };
     },
+    unitTile(id) {
+      const unit = views.get(id);
+      return unit && !unit.remove ? { row: Math.round(unit.y), col: Math.round(unit.x) } : null;
+    },
     get mode() { return mode; },
     /** Dev hooks (demo / tests). */
     debug: {
-      app, get cam() { return cam; }, get board3d() { return board3d; }, tiles, views, penViews, get leader() { return leader; }, get leaders() { return leaders; }, interp, fx, ofx, wiring, ctx, drag, get camKind() { return viewKind(camKind, camOpts); },
+      app, get cam() { return cam; }, get board3d() { return board3d; }, tiles, views, penViews, get leader() { return leader; }, interp, fx, ofx, wiring, ctx, drag, get camKind() { return viewKind(camKind, camOpts); },
       promotions, landings, get replaying() { return !!replayTimer; },
       // picking (render/pick.js) at canvas px: the prep piece / battle view / pen view there, the ground tile under it
       pick: { pieceAt, mapCharAt, battleUnitAt, penUnitAt, groundTile },
     },
   };
-  pinchView = view;
   // All teardown dependencies now exist. Aborting during either asset wait immediately releases
   // the renderer, ticker and listeners; late shared asset results see destroyed and do nothing.
   setupCleanup.length = 0;
@@ -2907,33 +3170,5 @@ export async function createFieldView(host, options = {}) {
       for (const dispose of setupCleanup.reverse()) { try { dispose(); } catch { /* continue cleanup */ } }
     }
     throw err;
-  }
-}
-
-const bossOverlapAreas = new WeakMap();
-/** Overlapping boss bodies: draw the smaller one in front, keeping simulation/effect coordinates intact. */
-export function orderOverlappingBosses(views) {
-  const bosses = [...views.values()].filter(v=>v.info?.boss && v.spineReady && !v.destroyed && v.alive!==false);
-  if(bosses.length<2)return;
-  const area=v=>{
-    const old=bossOverlapAreas.get(v);if(old?.actor===v.actor)return old.area;
-    const box=v.root.getLocalBounds(),n=box.width*box.height;
-    if(n>0)bossOverlapAreas.set(v,{actor:v.actor,area:n});return n;
-  };
-  const used=new Set();
-  const overlaps=(a,b)=>{
-    if(a===b)return true;
-    if(a.root.parent!==b.root.parent||Math.abs(a.x-b.x)>2||Math.abs(a.y-b.y)>2)return false;
-    const x=a.root.getBounds(),y=b.root.getBounds();
-    const intersection=Math.max(0,Math.min(x.x+x.width,y.x+y.width)-Math.max(x.x,y.x))*Math.max(0,Math.min(x.y+x.height,y.y+y.height)-Math.max(x.y,y.y));
-    return intersection>Math.min(x.width*x.height,y.width*y.height)*.25;
-  };
-  for(const first of bosses){
-    if(used.has(first))continue;
-    const group=bosses.filter(v=>!used.has(v)&&overlaps(first,v));
-    group.forEach(v=>used.add(v));if(group.length<2)continue;
-    const base=Math.max(...group.map(v=>v.root.zIndex));
-    group.sort((a,b)=>area(b)-area(a)||a.id-b.id);
-    group.forEach((v,i)=>{v.root.zIndex=base+i*.0001;});
   }
 }

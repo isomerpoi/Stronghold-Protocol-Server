@@ -1,4 +1,4 @@
-import { PROSTS } from '../monstrView.js';
+import { PROSTS, legacyCaster, legacyProsts } from '../monstrView.js';
 import { packSkill, drawPackFx } from '/js/render-guicheng/vfx/packPrtsFx-edbd09b50a99.js';
 import { costumeUnitKey, effectKey } from '/js/render-guicheng/vfx/skinEffects.js';
 import { openingEffects } from '/js/render-guicheng/vfx/prepSkills.js';
@@ -2112,6 +2112,7 @@ export async function createFieldView(host, options = {}) {
    */
   function applyInfo(u) {
     const info = renderInfo(u);
+    if (info) legacyProsts(info, infos, battleMeta?.prep);
     if (!info) return null;
     info.sourceSkin = u.sourceSkin === undefined ? info.skin : u.sourceSkin;
     const skin = shownSkin(info);
@@ -2402,6 +2403,10 @@ export async function createFieldView(host, options = {}) {
       }
       case 'status': { const v = views.get(e[1]); if (v) { v.onStatus?.(e[2], !!e[3]); wiring.status(v, e[2], !!e[3]); } break; }
       case 'fx': {
+        if (e[1] === 'teleport' && e[4]) wiring.monstrRings.teleport(views.get(e[4].id), e[4], infos);
+        if (e[1] === 'monstrHeal' && e[4] && e[4].source == null) {
+          e = [e[0], e[1], e[2], e[3], { ...e[4], source: legacyCaster(infos, e[4].target) }];
+        }
         if (e[1] === 'copy' && e[4]?.id != null && e[4]?.src != null) {
           const src = infos.get(e[4].src);
           if (src) (views.get(e[4].id) || battleView(e[4].id))?.copyFrom?.(ctx.lookupDef(src));

@@ -1,9 +1,9 @@
-import { PROSTS } from '../monstrView.js';
+import { PROSTS, legacyCaster, legacyProsts } from '../monstrView.js';
 import { SakikoNotes } from '/js/selectionFx/talentNotes-particle-b910bd459f59f0.js';
-import { chenDragons } from '/js/render14-r3/vfx/chenDragon-65cdee12e4959c37-trio-dfed1c1f9c6a071c.js';
-import { costumeUnitKey, effectKey } from '/js/render14-r3/vfx/skinEffects-perf-7a59e22657b3624a.js';
-import { openingEffects } from '/js/render14-r3/vfx/prepSkills.js';
-import { unitPoint } from '/js/render14-r3/vfx/mounts.js';
+import { chenDragons } from '/js/render/vfx/chenDragon-65cdee12e4959c37-trio-dfed1c1f9c6a071c.js';
+import { costumeUnitKey, effectKey } from '/js/render/vfx/skinEffects-perf-7a59e22657b3624a.js';
+import { openingEffects } from '/js/render/vfx/prepSkills.js';
+import { unitPoint } from '/js/render/vfx/mounts.js';
 const S3_DIR_STEP = Object.freeze({ UP: [0, 1], RIGHT: [1, 0], DOWN: [0, -1], LEFT: [-1, 0] });
 import { NativePackPlayer } from '/js/selectionFx/player-particle-c1b83dbcdbba87-switch-b9a7ac71cd47a95e.js';
 import { orderPackAttacks } from '/js/selectionFx/events-sixfx-90b1704655048a.js';
@@ -11,7 +11,7 @@ import { SelectionEffects } from '/js/selectionFx/effects-54e38184dc274c-switch-
 import { OxiFootprints } from '/js/render-guicheng/vfx/oxiFootprints-fxtiles-a763ab617639.js';
 import { clearPackField } from '/js/render-guicheng/vfx/packBattleFx-fxtiles-6a693992f47a.js';
 import { packSkill, drawPackFx } from '/js/render-guicheng/vfx/packPrtsFx-edbd09b50a99.js';
-import { modelPixelRatio, effectiveModelFxTier, resetModelAtlas } from '/js/render14-r3/modelClarity.js';
+import { modelPixelRatio, effectiveModelFxTier, resetModelAtlas } from '/js/render/modelClarity.js';
 globalThis.__SP_RENDER_REVISION__ = 'r3-033-server-20261025';
 // render/app.js — battlefield view (DESIGN §9). PixiJS 7 (global PIXI) + pixi-spine (PIXI.spine), loaded on demand
 // from /vendor when the page did not include them as classic <script> tags.
@@ -152,54 +152,54 @@ globalThis.__SP_RENDER_REVISION__ = 'r3-033-server-20261025';
 // `assets` may be the store from public/js/assets.js or the raw /data/assets.json manifest (it is wrapped);
 // `data` is the client data store (public/js/data.js: lookup(file, id)) or plain { chess, tokens, items, enemies } maps.
 //
-// The helpers live in public/js/render14-r3/app/*.js and are re-exported below, so existing imports keep
+// The helpers live in public/js/render/app/*.js and are re-exported below, so existing imports keep
 // working. createFieldView stays here: it is one closure over the view's own state.
 
-import { attackRateEvents } from '/js/render14-r3/attackRate.js';
+import { attackRateEvents } from '/js/render/attackRate.js';
 import { GEO, ANIM, stageGeo } from '/client-shared/constants.js';
 import { fxForm } from '/client-shared/protocol.js';
-import { Camera, presetCamera, lerpCamera, easeInOutCubic, pickTile, normRect } from '/js/render14-r3/projection.js';
-import { SnapshotBuffer, frameTime } from '/js/render14-r3/interp.js';
-import { BattlePresentation } from '/js/render14-r3/battlePresentation.js';
-import { TileField } from '/js/render14-r3/tiles.js';
-import { createGravityTag } from '/js/render14-r3/gravtag.js';
-import { UnitView, ItemView, DeviceView, FORMS, syncView } from '/js/render14-r3/units.js';
-import { FxSystem, ensureDamageFonts, projSpeed } from '/js/render14-r3/fx.js?v=oxi13';
-import { OfficialFx } from '/js/render14-r3/vfx/system.js';
-import { FxWiring } from '/js/render14-r3/vfx/wiring.js';
-import { PluginFxPlayer } from '/js/render14-r3/vfx/pluginPlayer.js';
-import { resolveOfficialFx } from '/js/render14-r3/vfx/tier.js';
-import { createDragController, pieceTile, dragStandTile } from '/js/render14-r3/drag.js';
-import { handTile, handUnitPoint } from '/js/render14-r3/bench.js';
-import { backdropTextures, shadowTexture, refreshTierChips, refreshDownLabels, silhouetteTexture } from '/js/render14-r3/textures.js';
-import { TILE_H, TIER_COLORS, COLORS } from '/js/render14-r3/style.js';
-import { loadBoardArt } from '/js/render14-r3/boardArt.js';
-import { ImpostorAtlas } from '/js/render14-r3/impostor.js';
-import { stepClipBounds } from '/js/render14-r3/spine.js';
-import { loadThree, loadBoardPack, loadScenePack, trimSceneCache, loadThemePack, webgl2Available, boardArtListed } from '/js/render14-r3/board3d/load.js?v=20261205mem';
-import { BoardScene } from '/js/render14-r3/board3d/scene.js';
-import { layoutPen, penSignature } from '/js/render14-r3/pen.js';
-import { IDENTITY, bossPrepField, tilesToDisp, leaderStand, leaderStands } from '/js/render14-r3/prepfield.js';
-import { pickOnTile, pickBattle, hitTiles } from '/js/render14-r3/pick.js';
-import { promotionsOf } from '/js/render14-r3/promote.js';
-import { ensurePixi } from '/js/render14-r3/app/pixi.js';
-import { advanceEffectClock } from '/js/render14-r3/app/playback.js';
-import { createWindUpLookahead } from '/js/render14-r3/app/windup.js';
-import { pieceDirOf, pickUnitOf } from '/js/render14-r3/app/pick.js';
-import { CAMERA_MS, BOARD3D_STABLE_MS, BOARD3D_RETRY_MS, PEN_CAMERA_MS, RANGE_GROUPS, LEADER_HIT_STYLE, DRAG_HOLD_TILES, CHAIN_KINDS, DROP_PENDING_MS, DEPLOY_REPLAY_MS } from '/js/render14-r3/app/tune.js';
-import { boardPreference, switchableBox, bandFor, fieldRows, boardArea, viewKind, restView, flightView } from '/js/render14-r3/app/view.js';
-import { renderInfo, FORCED_EXIT, showsDeathFx } from '/js/render14-r3/app/info.js';
-import { resolveAssets, makeData, withTimeout, QUALITY_RES, BOARD_RES, releaseGl } from '/js/render14-r3/app/host.js';
+import { Camera, presetCamera, lerpCamera, easeInOutCubic, pickTile, normRect } from '/js/render/projection.js';
+import { SnapshotBuffer, frameTime } from '/js/render/interp.js';
+import { BattlePresentation } from '/js/render/battlePresentation.js';
+import { TileField } from '/js/render/tiles.js';
+import { createGravityTag } from '/js/render/gravtag.js';
+import { UnitView, ItemView, DeviceView, FORMS, syncView } from '/js/render/units.js';
+import { FxSystem, ensureDamageFonts, projSpeed } from '/js/render/fx.js';
+import { OfficialFx } from '/js/render/vfx/system.js';
+import { FxWiring } from '/js/render/vfx/wiring.js';
+import { PluginFxPlayer } from '/js/render/vfx/pluginPlayer.js';
+import { resolveOfficialFx } from '/js/render/vfx/tier.js';
+import { createDragController, pieceTile, dragStandTile } from '/js/render/drag.js';
+import { handTile, handUnitPoint } from '/js/render/bench.js';
+import { backdropTextures, shadowTexture, refreshTierChips, refreshDownLabels, silhouetteTexture } from '/js/render/textures.js';
+import { TILE_H, TIER_COLORS, COLORS } from '/js/render/style.js';
+import { loadBoardArt } from '/js/render/boardArt.js';
+import { ImpostorAtlas } from '/js/render/impostor.js';
+import { stepClipBounds } from '/js/render/spine.js';
+import { loadThree, loadBoardPack, loadScenePack, trimSceneCache, loadThemePack, webgl2Available, boardArtListed } from '/js/render/board3d/load.js?v=20261205mem';
+import { BoardScene } from '/js/render/board3d/scene.js';
+import { layoutPen, penSignature } from '/js/render/pen.js';
+import { IDENTITY, bossPrepField, tilesToDisp, leaderStand, leaderStands } from '/js/render/prepfield.js';
+import { pickOnTile, pickBattle, hitTiles } from '/js/render/pick.js';
+import { promotionsOf } from '/js/render/promote.js';
+import { ensurePixi } from '/js/render/app/pixi.js';
+import { advanceEffectClock } from '/js/render/app/playback.js';
+import { createWindUpLookahead } from '/js/render/app/windup.js';
+import { pieceDirOf, pickUnitOf } from '/js/render/app/pick.js';
+import { CAMERA_MS, BOARD3D_STABLE_MS, BOARD3D_RETRY_MS, PEN_CAMERA_MS, RANGE_GROUPS, LEADER_HIT_STYLE, DRAG_HOLD_TILES, CHAIN_KINDS, DROP_PENDING_MS, DEPLOY_REPLAY_MS } from '/js/render/app/tune.js';
+import { boardPreference, switchableBox, bandFor, fieldRows, boardArea, viewKind, restView, flightView } from '/js/render/app/view.js';
+import { renderInfo, FORCED_EXIT, showsDeathFx } from '/js/render/app/info.js';
+import { resolveAssets, makeData, withTimeout, QUALITY_RES, BOARD_RES, releaseGl } from '/js/render/app/host.js';
 import { t } from '/client-shared/i18n.js';
 
-export { ensurePixi } from '/js/render14-r3/app/pixi.js';
+export { ensurePixi } from '/js/render/app/pixi.js';
 
 /** fx.damage / fx.heal option: the official effect drew the hit (no procedural spark, slash or glow; numbers stay). */
 const NO_SPARK = Object.freeze({ noSpark: true });
-export { PEN_CAMERA_MS, LEADER_HIT_STYLE, DRAG_HOLD_TILES, DEPLOY_REPLAY_MS } from '/js/render14-r3/app/tune.js';
-export { viewKind, boardArea, bandFor, fieldRows, penShown, showsPen, leaderShown, restView, flightView, boardPreference, switchableBox } from '/js/render14-r3/app/view.js';
-export { FORCED_EXIT, showsDeathFx, renderInfo } from '/js/render14-r3/app/info.js';
-export { releaseGl } from '/js/render14-r3/app/host.js';
+export { PEN_CAMERA_MS, LEADER_HIT_STYLE, DRAG_HOLD_TILES, DEPLOY_REPLAY_MS } from '/js/render/app/tune.js';
+export { viewKind, boardArea, bandFor, fieldRows, penShown, showsPen, leaderShown, restView, flightView, boardPreference, switchableBox } from '/js/render/app/view.js';
+export { FORCED_EXIT, showsDeathFx, renderInfo } from '/js/render/app/info.js';
+export { releaseGl } from '/js/render/app/host.js';
 
 /**
  * Create the battlefield view inside `host` (an element sized by CSS; the canvas fills it).
@@ -1062,11 +1062,8 @@ export async function createFieldView(host, options = {}) {
   function setPrep(ps, options) {
     if (destroyed) return false;
     const o = options && typeof options === 'object' ? options : {};
-    // Public choices may arrive before or after m.private. Prep reads piece.skin, so enrich every incoming prep
-    // update, not only the update made by setSkins().
-    const prepState = prepWithSkins(ps);
     if (mode !== 'prep') enterPrepMode();
-    lastPrep = { ps: prepState, o };
+    lastPrep = { ps, o };
     editable = !!o.editable;
     canPlaceFn = typeof o.canPlace === 'function' ? o.canPlace : null;
     drag.setCanPlace(canPlaceFn ? adaptCanPlace(canPlaceFn) : null);
@@ -1458,7 +1455,6 @@ export async function createFieldView(host, options = {}) {
   const drag = createDragController({
     hitPiece: (x, y) => pieceAt(x, y),
     pickTile: (x, y) => pickBoardTile(x, y),
-    geo: () => geoNow(),
     isOverCanvas: (cx, cy) => {
       try { const el = document.elementFromPoint(cx, cy); return !el || el === canvas; } catch { return true; }
     },
@@ -1916,6 +1912,7 @@ export async function createFieldView(host, options = {}) {
    */
   function applyInfo(u) {
     const info = renderInfo(u);
+    if (info) legacyProsts(info, infos, battleMeta?.prep);
     if (!info) return null;
     info.sourceSkin = u.sourceSkin === undefined ? info.skin : u.sourceSkin;
     const skin = shownSkin(info);
@@ -1949,43 +1946,13 @@ export async function createFieldView(host, options = {}) {
     refreshSkins();
   }
 
-  /** The skin of a prep piece from the public player selection. The prep view reads piece.skin, not the battle
-   * playerSkins map, so applying a choice must enrich the last prep state before re-rendering it. */
-  function prepWithSkins(ps) {
-    if (!ps || !playerSkins.size) return ps;
-    const withSkin = (p) => {
-      if (!p || p.kind !== 'chess') return p;
-      const c = data.chess(p.id);
-      const charId = c?.charId || p.charId || null;
-      if (!charId) return p;
-      const ownerId = p.ownerId ?? ctx.myPlayerId;
-      const skin = ownerId != null && playerSkins.get(ownerId)?.[charId];
-      // A changed public choice must replace an older enriched skin as well, not only fill a blank one.
-      if (skin) return { ...p, skin };
-      if (p.skin) { const { skin: _removed, ...rest } = p; return rest; }
-      return p;
-    };
-    const next = { ...ps };
-    for (const key of ['hand', 'temp', 'board']) {
-      if (Array.isArray(ps[key])) next[key] = ps[key].map((p) => {
-        if (key === 'board' && p && typeof p === 'object' && p.piece) return { ...p, piece: withSkin(p.piece) };
-        return withSkin(p);
-      });
-    }
-    return next;
-  }
-
   function refreshSkins() {
     for (const [id, info] of infos) {
       const next = shownSkin(info);
       if (next !== info.skin) { dropView(id); info.skin = next; }
     }
-    // A public choice must also replace a skin already enriched in an earlier prep snapshot. Prep is not a battle's
-    // infos map: rebuild every prep view through the ordinary first-load path, with the current public selection.
-    if (mode === 'prep' && lastPrep) {
-      for (const key of [...views.keys()]) if (String(key).startsWith('p:')) dropView(key);
-      setPrep(prepWithSkins(lastPrep.ps), lastPrep.o);
-    }
+    // Boss partners use read-only prep views rather than infos. Reapply their signatures immediately too.
+    if (mode === 'prep' && lastPrep) setPrep(lastPrep.ps, lastPrep.o);
   }
 
   // a hand item on a scouted prep board (UnitInfo kind 'item'): the plate's icon and colour resolve client-side,
@@ -2207,6 +2174,10 @@ export async function createFieldView(host, options = {}) {
       }
       case 'status': { const v = views.get(e[1]); if (v) { v.onStatus?.(e[2], !!e[3]); wiring.status(v, e[2], !!e[3]); } break; }
       case 'fx': {
+        if (e[1] === 'teleport' && e[4]) wiring.monstrRings.teleport(views.get(e[4].id), e[4], infos);
+        if (e[1] === 'monstrHeal' && e[4] && e[4].source == null) {
+          e = [e[0], e[1], e[2], e[3], { ...e[4], source: legacyCaster(infos, e[4].target) }];
+        }
         if (e[1] === 'packTalentNotes') {
           if (settings.officialFx !== 'off') sakikoNotes.receive(e[4], now, LATE.get(e) || 0, nativeSelection());
           break;
